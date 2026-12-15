@@ -3,11 +3,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { ProjectCard } from "@/components/projects/project-card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { MarkdownContent } from "@/components/ui/markdown-content";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBlogDate, getPublishedBlogBySlug } from "@/lib/blogs";
+import { getPublishedProjectsByBlogId } from "@/lib/projects";
 
 interface BlogRouteProps {
   params: Promise<{ slug: string }>;
@@ -67,6 +69,7 @@ async function BlogDetailContent({ slug }: { slug: string }) {
     notFound();
   }
 
+  const relatedProjects = await getPublishedProjectsByBlogId(article.id);
   const publishedLabel = formatBlogDate(article.publishedAt);
   const updatedLabel = formatBlogDate(article.updatedAt);
   const showUpdated =
@@ -123,6 +126,31 @@ async function BlogDetailContent({ slug }: { slug: string }) {
           </p>
         )}
       </section>
+
+      {relatedProjects.length > 0 && (
+        <section
+          aria-labelledby="related-projects-heading"
+          className="border-t pt-10"
+        >
+          <div className="mb-4">
+            <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+              Build Log
+            </p>
+            <h2
+              id="related-projects-heading"
+              className="mt-1 text-2xl font-semibold tracking-tight"
+            >
+              Related Projects
+            </h2>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {relatedProjects.map((project) => (
+              <ProjectCard key={project.id} project={project} />
+            ))}
+          </div>
+        </section>
+      )}
     </article>
   );
 }

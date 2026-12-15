@@ -1,8 +1,9 @@
 import { cacheLife, cacheTag } from "next/cache";
-import { MongoError } from "mongodb";
+import { MongoError, ObjectId } from "mongodb";
+import type { BlogInput } from "@/lib/blog-schema";
 import { Collections, getCollection } from "@/lib/db";
 import { formatBlogDate } from "@/lib/discovery";
-import type { Blog } from "@/types/models";
+import type { Blog, Project } from "@/types/models";
 
 export { formatBlogDate };
 
@@ -19,6 +20,40 @@ export interface BlogSummary {
 export interface BlogDetail extends BlogSummary {
   content: string;
   updatedAt: string;
+}
+
+export interface AdminBlogRecord extends BlogDetail {
+  projectIds: string[];
+  published: boolean;
+  createdAt: string;
+}
+
+export class DuplicateBlogSlugError extends Error {
+  constructor(slug: string) {
+    super(`An article with slug "${slug}" already exists.`);
+    this.name = "DuplicateBlogSlugError";
+  }
+}
+
+export class InvalidBlogIdError extends Error {
+  constructor() {
+    super("Invalid article identifier.");
+    this.name = "InvalidBlogIdError";
+  }
+}
+
+export class InvalidAssociatedProjectError extends Error {
+  constructor(message = "One or more selected projects do not exist.") {
+    super(message);
+    this.name = "InvalidAssociatedProjectError";
+  }
+}
+
+export class BlogStorageError extends Error {
+  constructor(message = "Database storage is currently unavailable.") {
+    super(message);
+    this.name = "BlogStorageError";
+  }
 }
 
 function cleanText(value: unknown): string {
@@ -111,6 +146,85 @@ function normalizeBlogDetail(doc: Blog): BlogDetail | null {
   };
 }
 
+function cleanProjectIds(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+
+  for (const item of value) {
+    let id = "";
+    if (item instanceof ObjectId) {
+      id = item.toString();
+    } else if (typeof item === "string" && ObjectId.isValid(item.trim())) {
+      id = item.trim();
+    }
+
+    if (!id || seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    cleaned.push(id);
+  }
+
+  return cleaned;
+}
+
+function normalizeAdminBlog(doc: Blog): AdminBlogRecord | null {
+  const detail = normalizeBlogDetail(doc);
+  if (!detail) {
+    return null;
+  }
+
+  return {
+    ...detail,
+    projectIds: cleanProjectIds(doc.projectIds),
+    published: doc.published === true,
+    createdAt: toIsoTimestamp(doc.createdAt),
+  };
+}
+
+function isDuplicateKeyError(error: unknown): boolean {
+  return error instanceof MongoError && error.code === 11000;
+}
+
+function parseBlogObjectId(id: string): ObjectId {
+  const trimmed = cleanText(id);
+  if (!ObjectId.isValid(trimmed)) {
+    throw new InvalidBlogIdError();
+  }
+  return new ObjectId(trimmed);
+}
+
+async function resolveVerifiedProjectObjectIds(
+  projectIds: readonly string[],
+): Promise<ObjectId[]> {
+  if (projectIds.length === 0) {
+    return [];
+  }
+
+  const objectIds: ObjectId[] = [];
+  for (const id of projectIds) {
+    if (!ObjectId.isValid(id)) {
+      throw new InvalidAssociatedProjectError("Invalid project identifier.");
+    }
+    objectIds.push(new ObjectId(id));
+  }
+
+  const projectsCollection = await getCollection<Project>(Collections.PROJECTS);
+  const existingProjects = await projectsCollection
+    .find({ _id: { $in: objectIds } }, { projection: { _id: 1 } })
+    .toArray();
+
+  if (existingProjects.length !== objectIds.length) {
+    throw new InvalidAssociatedProjectError();
+  }
+
+  return objectIds;
+}
+
 export async function getPublishedBlogs(): Promise<BlogSummary[]> {
   "use cache";
   cacheLife("hours");
@@ -172,6 +286,254 @@ export async function getPublishedBlogBySlug(
     if (error instanceof MongoError) {
       console.error("Failed to fetch blog detail from MongoDB:", error.message);
       return null;
+    }
+    throw error;
+  }
+}
+
+export async function getPublishedBlogsByProjectId(
+  projectId: string,
+): Promise<BlogSummary[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("blogs");
+
+  const normalizedId = cleanText(projectId);
+  if (
+    !normalizedId ||
+    !ObjectId.isValid(normalizedId) ||
+    !process.env.MONGODB_URI
+  ) {
+    return [];
+  }
+
+  try {
+    const collection = await getCollection<Blog>(Collections.BLOGS);
+    const docs = await collection
+      .find({
+        published: true,
+        projectIds: new ObjectId(normalizedId),
+      })
+      .sort({ publishedAt: -1, createdAt: -1 })
+      .toArray();
+
+    const blogs: BlogSummary[] = [];
+    for (const doc of docs) {
+      const normalized = normalizeBlogSummary(doc);
+      if (normalized) {
+        blogs.push(normalized);
+      }
+    }
+    return blogs;
+  } catch (error: unknown) {
+    if (error instanceof MongoError) {
+      console.error("Failed to fetch related blogs from MongoDB:", error.message);
+      return [];
+    }
+    throw error;
+  }
+}
+
+export async function getAllAdminBlogs(): Promise<AdminBlogRecord[]> {
+  if (!process.env.MONGODB_URI) {
+    throw new BlogStorageError("MONGODB_URI is not configured.");
+  }
+
+  try {
+    const collection = await getCollection<Blog>(Collections.BLOGS);
+    const docs = await collection
+      .find({})
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .toArray();
+
+    const blogs: AdminBlogRecord[] = [];
+    for (const doc of docs) {
+      const normalized = normalizeAdminBlog(doc);
+      if (normalized) {
+        blogs.push(normalized);
+      }
+    }
+    return blogs;
+  } catch (error: unknown) {
+    if (error instanceof MongoError) {
+      console.error("Failed to fetch admin blogs from MongoDB:", error.message);
+      throw new BlogStorageError();
+    }
+    throw error;
+  }
+}
+
+export async function getAdminBlogById(
+  id: string,
+): Promise<AdminBlogRecord | null> {
+  if (!process.env.MONGODB_URI) {
+    throw new BlogStorageError("MONGODB_URI is not configured.");
+  }
+
+  const objectId = parseBlogObjectId(id);
+
+  try {
+    const collection = await getCollection<Blog>(Collections.BLOGS);
+    const doc = await collection.findOne({ _id: objectId });
+    if (!doc) {
+      return null;
+    }
+    return normalizeAdminBlog(doc);
+  } catch (error: unknown) {
+    if (error instanceof MongoError) {
+      console.error("Failed to fetch admin blog from MongoDB:", error.message);
+      throw new BlogStorageError();
+    }
+    throw error;
+  }
+}
+
+export async function createBlog(input: BlogInput): Promise<AdminBlogRecord> {
+  if (!process.env.MONGODB_URI) {
+    throw new BlogStorageError("MONGODB_URI is not configured.");
+  }
+
+  try {
+    const collection = await getCollection<Blog>(Collections.BLOGS);
+    const existing = await collection.findOne(
+      { slug: input.slug },
+      { projection: { _id: 1 } },
+    );
+    if (existing) {
+      throw new DuplicateBlogSlugError(input.slug);
+    }
+
+    const projectObjectIds = await resolveVerifiedProjectObjectIds(
+      input.projectIds,
+    );
+
+    const now = new Date();
+    const document: Blog = {
+      title: input.title,
+      slug: input.slug,
+      summary: input.summary,
+      content: input.content,
+      tags: input.tags,
+      projectIds: projectObjectIds,
+      published: input.published,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    if (input.published) {
+      document.publishedAt = now;
+    }
+
+    const result = await collection.insertOne(document);
+    const created = normalizeAdminBlog({
+      ...document,
+      _id: result.insertedId,
+    });
+
+    if (!created) {
+      throw new BlogStorageError("Created article record could not be normalized.");
+    }
+
+    return created;
+  } catch (error: unknown) {
+    if (isDuplicateKeyError(error)) {
+      throw new DuplicateBlogSlugError(input.slug);
+    }
+    if (error instanceof MongoError) {
+      console.error("Failed to create blog in MongoDB:", error.message);
+      throw new BlogStorageError();
+    }
+    throw error;
+  }
+}
+
+export async function updateBlog(
+  id: string,
+  input: BlogInput,
+): Promise<AdminBlogRecord | null> {
+  if (!process.env.MONGODB_URI) {
+    throw new BlogStorageError("MONGODB_URI is not configured.");
+  }
+
+  const objectId = parseBlogObjectId(id);
+
+  try {
+    const collection = await getCollection<Blog>(Collections.BLOGS);
+    const existing = await collection.findOne({ _id: objectId });
+    if (!existing) {
+      return null;
+    }
+
+    const conflicting = await collection.findOne(
+      { slug: input.slug, _id: { $ne: objectId } },
+      { projection: { _id: 1 } },
+    );
+    if (conflicting) {
+      throw new DuplicateBlogSlugError(input.slug);
+    }
+
+    const projectObjectIds = await resolveVerifiedProjectObjectIds(
+      input.projectIds,
+    );
+
+    const now = new Date();
+    const setFields: Partial<Blog> = {
+      title: input.title,
+      slug: input.slug,
+      summary: input.summary,
+      content: input.content,
+      tags: input.tags,
+      projectIds: projectObjectIds,
+      published: input.published,
+      updatedAt: now,
+    };
+
+    // Preserve original publication timestamp across edits once published
+    if (input.published) {
+      const hasValidPublishedAt =
+        existing.publishedAt instanceof Date &&
+        !Number.isNaN(existing.publishedAt.getTime());
+      setFields.publishedAt = hasValidPublishedAt ? existing.publishedAt : now;
+    }
+
+    const updatedDoc = await collection.findOneAndUpdate(
+      { _id: objectId },
+      { $set: setFields },
+      { returnDocument: "after" },
+    );
+
+    if (!updatedDoc) {
+      return null;
+    }
+
+    return normalizeAdminBlog(updatedDoc);
+  } catch (error: unknown) {
+    if (isDuplicateKeyError(error)) {
+      throw new DuplicateBlogSlugError(input.slug);
+    }
+    if (error instanceof MongoError) {
+      console.error("Failed to update blog in MongoDB:", error.message);
+      throw new BlogStorageError();
+    }
+    throw error;
+  }
+}
+
+export async function deleteBlog(id: string): Promise<boolean> {
+  if (!process.env.MONGODB_URI) {
+    throw new BlogStorageError("MONGODB_URI is not configured.");
+  }
+
+  const objectId = parseBlogObjectId(id);
+
+  try {
+    const collection = await getCollection<Blog>(Collections.BLOGS);
+    const result = await collection.deleteOne({ _id: objectId });
+    return result.deletedCount > 0;
+  } catch (error: unknown) {
+    if (error instanceof MongoError) {
+      console.error("Failed to delete blog in MongoDB:", error.message);
+      throw new BlogStorageError();
     }
     throw error;
   }

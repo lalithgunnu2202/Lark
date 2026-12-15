@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import "@uiw/react-md-editor/markdown-editor.css";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { getAdminSession } from "@/lib/auth";
 

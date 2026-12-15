@@ -1,21 +1,96 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import { AdminPlaceholder } from "@/components/admin/admin-placeholder";
-import { ADMIN_SECTION_BY_KEY } from "@/components/admin/admin-sections";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { ProjectManager } from "@/components/admin/project-manager";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { requireAdminPageSession } from "@/lib/auth";
+import { getAllAdminProjects, ProjectStorageError } from "@/lib/projects";
+import { getTags } from "@/lib/tags";
 
 export const metadata: Metadata = {
   title: "Projects Admin — Lark Builds",
   description: "Project management workspace for Lark Builds.",
 };
 
-const PROJECTS_SECTION = ADMIN_SECTION_BY_KEY.projects;
+function AdminProjectsSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading project management workspace"
+      className="space-y-8"
+    >
+      <div className="space-y-2">
+        <Skeleton className="h-4 w-28" />
+        <Skeleton className="h-9 w-64" />
+        <Skeleton className="h-5 w-full max-w-lg" />
+      </div>
+      <div className="space-y-4">
+        <Skeleton className="h-36 w-full rounded-lg" />
+        <Skeleton className="h-36 w-full rounded-lg" />
+      </div>
+    </div>
+  );
+}
+
+async function AdminProjectsContent() {
+  await requireAdminPageSession("/admin/projects");
+
+  let projects = null;
+  let tags = null;
+  let errorMessage: string | null = null;
+
+  try {
+    [projects, tags] = await Promise.all([getAllAdminProjects(), getTags()]);
+  } catch (error: unknown) {
+    errorMessage =
+      error instanceof ProjectStorageError
+        ? error.message
+        : "Unable to load projects right now.";
+  }
+
+  if (errorMessage || !projects || !tags) {
+    return (
+      <Card className="max-w-xl">
+        <CardHeader>
+          <CardTitle>Unable to load projects</CardTitle>
+          <CardDescription>
+            {errorMessage ?? "Unable to load projects right now."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link
+            href="/admin"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>Back to dashboard</span>
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return <ProjectManager initialProjects={projects} availableTags={tags} />;
+}
 
 export default function AdminProjectsPage() {
   return (
-    <AdminPlaceholder
-      title={`${PROJECTS_SECTION.title} Management`}
-      description={PROJECTS_SECTION.description}
-      roadmapModule={PROJECTS_SECTION.roadmapModule}
-      callbackPath={PROJECTS_SECTION.href}
-    />
+    <section
+      aria-label="Projects management"
+      className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12"
+    >
+      <Suspense fallback={<AdminProjectsSkeleton />}>
+        <AdminProjectsContent />
+      </Suspense>
+    </section>
   );
 }

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, BookOpen, GitBranch, Globe } from "lucide-react";
+import { BlogCard } from "@/components/blog/blog-card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -14,6 +15,7 @@ import {
 } from "@/components/ui/card";
 import { MarkdownContent } from "@/components/ui/markdown-content";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getPublishedBlogsByProjectId } from "@/lib/blogs";
 import { getPublishedProjectBySlug } from "@/lib/projects";
 
 interface ProjectRouteProps {
@@ -89,6 +91,7 @@ async function ProjectDetailContent({ slug }: { slug: string }) {
     notFound();
   }
 
+  const relatedArticles = await getPublishedBlogsByProjectId(project.id);
   const createdLabel = formatIsoDate(project.createdAt);
   const updatedLabel = formatIsoDate(project.updatedAt);
   const showUpdated =
@@ -215,28 +218,36 @@ async function ProjectDetailContent({ slug }: { slug: string }) {
           </h2>
         </div>
 
-        <Card>
-          <CardHeader>
-            <div className="mb-1 flex items-center gap-2 text-muted-foreground">
-              <BookOpen className="h-4 w-4" aria-hidden="true" />
-              <span className="font-mono text-xs uppercase tracking-wider">
-                Reserved
-              </span>
-            </div>
-            <CardTitle>No linked articles yet</CardTitle>
-            <CardDescription>
-              Technical write-ups associated with this project will appear here once articles are published and linked.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link
-              href="/blog"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              Browse technical blog
-            </Link>
-          </CardContent>
-        </Card>
+        {relatedArticles.length > 0 ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {relatedArticles.map((article) => (
+              <BlogCard key={article.id} blog={article} />
+            ))}
+          </div>
+        ) : (
+          <Card>
+            <CardHeader>
+              <div className="mb-1 flex items-center gap-2 text-muted-foreground">
+                <BookOpen className="h-4 w-4" aria-hidden="true" />
+                <span className="font-mono text-xs uppercase tracking-wider">
+                  Reserved
+                </span>
+              </div>
+              <CardTitle>No linked articles yet</CardTitle>
+              <CardDescription>
+                Technical write-ups associated with this project will appear here once articles are published and linked.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Link
+                href="/blog"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Browse technical blog
+              </Link>
+            </CardContent>
+          </Card>
+        )}
       </section>
     </article>
   );
