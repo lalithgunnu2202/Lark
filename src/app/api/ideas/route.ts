@@ -1,7 +1,27 @@
 import { NextResponse } from "next/server";
 import { requireAdminSession, UnauthorizedError } from "@/lib/auth";
 import { extractIdeaFieldErrors, IdeaInputSchema } from "@/lib/idea-schema";
-import { createIdea, IdeaStorageError } from "@/lib/ideas";
+import { createIdea, getAllIdeas, IdeaStorageError } from "@/lib/ideas";
+
+export async function GET() {
+  try {
+    await requireAdminSession();
+    const ideas = await getAllIdeas();
+    return NextResponse.json({ ideas });
+  } catch (error: unknown) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (error instanceof IdeaStorageError) {
+      return NextResponse.json({ error: error.message }, { status: 503 });
+    }
+    console.error("Failed to fetch ideas:", error);
+    return NextResponse.json(
+      { error: "Failed to load ideas." },
+      { status: 500 },
+    );
+  }
+}
 
 export async function POST(request: Request) {
   try {

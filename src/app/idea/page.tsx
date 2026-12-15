@@ -33,7 +33,7 @@ function IdeaCaptureSkeleton() {
 }
 
 async function IdeaCaptureContent() {
-  await requireAdminPageSession("/ideas/capture");
+  await requireAdminPageSession("/idea");
   const availableTags = await getTags();
 
   return <IdeaCaptureForm availableTags={availableTags} />;

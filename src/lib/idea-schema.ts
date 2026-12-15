@@ -45,6 +45,12 @@ export const IdeaInputSchema = z.object({
 export type IdeaFormValues = z.input<typeof IdeaInputSchema>;
 export type IdeaInput = z.output<typeof IdeaInputSchema>;
 
+export const IdeaStatusUpdateSchema = z.object({
+  status: z.enum(["not-started", "not-considering", "started", "done"]),
+});
+
+export type IdeaStatusUpdateInput = z.output<typeof IdeaStatusUpdateSchema>;
+
 export function extractIdeaFieldErrors(
   issues: readonly { path: PropertyKey[]; message: string }[],
 ): Record<string, string> {

@@ -1,4 +1,4 @@
-import { MongoError } from "mongodb";
+import { MongoError, ObjectId } from "mongodb";
 import { Collections, getCollection } from "@/lib/db";
 import type { IdeaInput } from "@/lib/idea-schema";
 import type { Idea, IdeaStatus } from "@/types/models";
@@ -18,6 +18,21 @@ export class IdeaStorageError extends Error {
     super(message);
     this.name = "IdeaStorageError";
   }
+}
+
+export class InvalidIdeaIdError extends Error {
+  constructor() {
+    super("Invalid idea identifier.");
+    this.name = "InvalidIdeaIdError";
+  }
+}
+
+function parseIdeaObjectId(id: string): ObjectId {
+  const trimmed = cleanText(id);
+  if (!ObjectId.isValid(trimmed)) {
+    throw new InvalidIdeaIdError();
+  }
+  return new ObjectId(trimmed);
 }
 
 function cleanText(value: unknown): string {
@@ -128,6 +143,73 @@ export async function createIdea(input: IdeaInput): Promise<IdeaRecord> {
     }
     if (error instanceof MongoError) {
       console.error("Failed to create idea in MongoDB:", error.message);
+      throw new IdeaStorageError();
+    }
+    throw error;
+  }
+}
+
+export async function getAllIdeas(): Promise<IdeaRecord[]> {
+  if (!process.env.MONGODB_URI) {
+    throw new IdeaStorageError("MONGODB_URI is not configured.");
+  }
+
+  try {
+    const collection = await getCollection<Idea>(Collections.IDEAS);
+    const docs = await collection
+      .find({})
+      .sort({ createdAt: -1, updatedAt: -1 })
+      .toArray();
+
+    const ideas: IdeaRecord[] = [];
+    for (const doc of docs) {
+      const normalized = normalizeIdea(doc);
+      if (normalized) {
+        ideas.push(normalized);
+      }
+    }
+
+    return ideas;
+  } catch (error: unknown) {
+    if (error instanceof MongoError) {
+      console.error("Failed to fetch ideas from MongoDB:", error.message);
+      throw new IdeaStorageError();
+    }
+    throw error;
+  }
+}
+
+export async function updateIdeaStatus(
+  id: string,
+  status: IdeaStatus,
+): Promise<IdeaRecord | null> {
+  if (!process.env.MONGODB_URI) {
+    throw new IdeaStorageError("MONGODB_URI is not configured.");
+  }
+
+  const objectId = parseIdeaObjectId(id);
+
+  try {
+    const collection = await getCollection<Idea>(Collections.IDEAS);
+    const updatedDoc = await collection.findOneAndUpdate(
+      { _id: objectId },
+      {
+        $set: {
+          status,
+          updatedAt: new Date(),
+        },
+      },
+      { returnDocument: "after" },
+    );
+
+    if (!updatedDoc) {
+      return null;
+    }
+
+    return normalizeIdea(updatedDoc);
+  } catch (error: unknown) {
+    if (error instanceof MongoError) {
+      console.error("Failed to update idea status in MongoDB:", error.message);
       throw new IdeaStorageError();
     }
     throw error;
