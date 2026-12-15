@@ -6,7 +6,7 @@ export function JourneySection({ journey }: JourneySectionProps) {
   return (
     <section
       aria-labelledby="engineering-journey-heading"
-      className="border-t bg-muted/30 py-14 sm:py-16"
+      className="border-t bg-muted/30 py-12 sm:py-16"
     >
       <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
         <div className="mb-8 max-w-2xl">
@@ -24,7 +24,7 @@ export function JourneySection({ journey }: JourneySectionProps) {
           </p>
         </div>
 
-        <ol className="space-y-6 border-l pl-6">
+        <ol className="ml-1.5 space-y-6 border-l pl-6 sm:ml-0">
           {journey.map((entry, index) => (
             <li key={`${index}-${entry}`} className="relative">
               <span

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 import { BlogCard } from "@/components/blog/blog-card";
 import { ProjectCard } from "@/components/projects/project-card";
 import { Button } from "@/components/ui/button";
@@ -166,7 +166,7 @@ function FilterCategoryRow({
 
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
-      <span className="w-24 shrink-0 pt-1 font-mono text-xs uppercase tracking-wider text-muted-foreground">
+      <span className="w-24 shrink-0 font-mono text-xs uppercase tracking-wider text-muted-foreground sm:pt-1">
         {label}
       </span>
       <div
@@ -183,7 +183,7 @@ function FilterCategoryRow({
               aria-pressed={active}
               onClick={() => onToggle(category, tagName)}
               className={cn(
-                "inline-flex items-center rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                "inline-flex items-center rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:py-1",
                 active
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-secondary text-secondary-foreground hover:bg-secondary/80",
@@ -266,6 +266,11 @@ export function DiscoveryArchive({
   );
   const selectedTopic = normalizeFilterList(
     searchParams.getAll(CATEGORY_PARAM_NAMES.topic),
+  );
+  const selectedTagCount =
+    selectedTechnology.length + selectedDomain.length + selectedTopic.length;
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(
+    () => selectedTagCount > 0,
   );
   const contentType: SearchContentType =
     mode === "all" ? parseSearchContentType(searchParams.get("type")) : "all";
@@ -385,7 +390,7 @@ export function DiscoveryArchive({
               value={queryInput}
               onChange={(event) => handleQueryChange(event.target.value)}
               placeholder={getSearchPlaceholder(mode)}
-              className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-9 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-9 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&::-webkit-search-cancel-button]:appearance-none"
             />
             {queryInput.length > 0 && (
               <button
@@ -425,7 +430,13 @@ export function DiscoveryArchive({
         </form>
 
         {hasAnyTagFilters && (
-          <div className="space-y-3 border-t pt-4">
+          <div
+            id="discovery-tag-filters"
+            className={cn(
+              "space-y-3 border-t pt-4",
+              mobileFiltersOpen ? "block" : "hidden sm:block",
+            )}
+          >
             {TAG_CATEGORIES.map((category) => (
               <FilterCategoryRow
                 key={category}
@@ -438,9 +449,9 @@ export function DiscoveryArchive({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span aria-live="polite">
               {formatResultSummary(
                 mode,
@@ -453,17 +464,42 @@ export function DiscoveryArchive({
             </span>
           </div>
 
-          {filtersActive && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={handleResetAll}
-              className="h-7 px-2 text-xs"
-            >
-              Clear filters
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            {hasAnyTagFilters && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-expanded={mobileFiltersOpen}
+                aria-controls="discovery-tag-filters"
+                onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                className="h-8 gap-1.5 px-2.5 text-xs sm:hidden"
+              >
+                <span>
+                  {selectedTagCount > 0 ? `Filters (${selectedTagCount})` : "Filters"}
+                </span>
+                <ChevronDown
+                  className={cn(
+                    "h-3.5 w-3.5 transition-transform duration-150",
+                    mobileFiltersOpen ? "rotate-180" : "",
+                  )}
+                  aria-hidden="true"
+                />
+              </Button>
+            )}
+
+            {filtersActive && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleResetAll}
+                className="h-8 px-2.5 text-xs"
+              >
+                Clear filters
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -483,7 +519,7 @@ export function DiscoveryArchive({
                   </span>
                 </div>
               )}
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
                 {matchedProjects.map((project) => (
                   <ProjectCard key={project.id} project={project} />
                 ))}
@@ -503,7 +539,7 @@ export function DiscoveryArchive({
                   </span>
                 </div>
               )}
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
                 {matchedBlogs.map((blog) => (
                   <BlogCard key={blog.id} blog={blog} />
                 ))}

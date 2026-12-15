@@ -37,7 +37,7 @@ function SearchArchiveSkeleton() {
           <Skeleton className="h-6 w-16" />
         </div>
       </div>
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
         <Skeleton className="h-44 w-full rounded-lg" />
         <Skeleton className="h-44 w-full rounded-lg" />
         <Skeleton className="h-44 w-full rounded-lg" />
@@ -60,9 +60,9 @@ export default async function SearchPage() {
   return (
     <section
       aria-labelledby="search-discovery-heading"
-      className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6"
+      className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12"
     >
-      <div className="mb-8 max-w-2xl">
+      <div className="mb-6 max-w-2xl sm:mb-8">
         <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
           Discovery
         </p>

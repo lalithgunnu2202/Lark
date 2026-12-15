@@ -17,12 +17,12 @@ interface ProjectCardProps {
 
 export function ProjectCard({ project }: ProjectCardProps) {
   return (
-    <article className="h-full">
+    <article className="h-full min-w-0">
       <Link
         href={`/projects/${encodeURIComponent(project.slug)}`}
         className="group block h-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
-        <Card className="flex h-full flex-col justify-between transition-colors group-hover:border-foreground/30">
+        <Card className="flex h-full flex-col justify-between transition-all duration-150 group-hover:-translate-y-0.5 group-hover:border-foreground/30 group-hover:shadow-sm group-active:translate-y-0">
           <div>
             <CardHeader>
               <div className="flex items-start justify-between gap-2">

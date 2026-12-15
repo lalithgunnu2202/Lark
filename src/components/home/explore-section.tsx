@@ -12,7 +12,7 @@ export function ExploreSection() {
   return (
     <section
       aria-labelledby="explore-work-heading"
-      className="border-t py-14 sm:py-16"
+      className="border-t py-12 sm:py-16"
     >
       <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
         <div className="mb-8 max-w-2xl">
@@ -30,9 +30,9 @@ export function ExploreSection() {
           </p>
         </div>
 
-        <div className="grid gap-6 sm:grid-cols-2">
-          <Link href="/projects" className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <Card className="h-full transition-colors group-hover:border-foreground/30">
+        <div className="grid gap-4 sm:grid-cols-2 sm:gap-6">
+          <Link href="/projects" className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+            <Card className="h-full transition-all duration-150 group-hover:-translate-y-0.5 group-hover:border-foreground/30 group-hover:shadow-sm group-active:translate-y-0">
               <CardHeader>
                 <div className="mb-1 flex items-center justify-between text-muted-foreground">
                   <Layers className="h-4 w-4" aria-hidden="true" />
@@ -54,8 +54,8 @@ export function ExploreSection() {
             </Card>
           </Link>
 
-          <Link href="/blog" className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <Card className="h-full transition-colors group-hover:border-foreground/30">
+          <Link href="/blog" className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+            <Card className="h-full transition-all duration-150 group-hover:-translate-y-0.5 group-hover:border-foreground/30 group-hover:shadow-sm group-active:translate-y-0">
               <CardHeader>
                 <div className="mb-1 flex items-center justify-between text-muted-foreground">
                   <BookOpen className="h-4 w-4" aria-hidden="true" />

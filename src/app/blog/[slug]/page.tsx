@@ -73,7 +73,7 @@ async function BlogDetailContent({ slug }: { slug: string }) {
     updatedLabel && publishedLabel && updatedLabel !== publishedLabel;
 
   return (
-    <article className="space-y-10">
+    <article className="min-w-0 space-y-8 sm:space-y-10">
       <header className="space-y-6 border-b pb-8">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs uppercase tracking-wider text-muted-foreground">
           <span>Article</span>
@@ -129,8 +129,8 @@ async function BlogDetailContent({ slug }: { slug: string }) {
 
 export default function BlogDetailPage({ params }: BlogRouteProps) {
   return (
-    <section className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
-      <div className="mb-8">
+    <section className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+      <div className="mb-6 sm:mb-8">
         <Link
           href="/blog"
           className={buttonVariants({

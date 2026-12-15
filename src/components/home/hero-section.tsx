@@ -19,7 +19,7 @@ export function HeroSection({
   return (
     <section
       aria-labelledby="landing-hero-heading"
-      className="border-b py-16 sm:py-24"
+      className="border-b py-12 sm:py-20"
     >
       <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
         <div className="max-w-3xl">
@@ -30,7 +30,7 @@ export function HeroSection({
 
           <h1
             id="landing-hero-heading"
-            className="text-3xl font-bold tracking-tight sm:text-5xl"
+            className="text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl"
           >
             {headline}
           </h1>

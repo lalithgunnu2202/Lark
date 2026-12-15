@@ -17,7 +17,7 @@ export function ProfileSection({ interests, skills }: ProfileSectionProps) {
   return (
     <section
       aria-labelledby="technical-profile-heading"
-      className="py-14 sm:py-16"
+      className="py-12 sm:py-16"
     >
       <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
         <div className="mb-8 max-w-2xl">
@@ -35,7 +35,7 @@ export function ProfileSection({ interests, skills }: ProfileSectionProps) {
           </p>
         </div>
 
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid gap-4 sm:gap-6 md:grid-cols-2">
           <Card>
             <CardHeader>
               <div className="mb-1 flex items-center gap-2 text-muted-foreground">

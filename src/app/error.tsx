@@ -39,7 +39,7 @@ export default function ErrorPage({
             <p className="text-xs font-mono text-muted-foreground">Error reference: {digest}</p>
           </CardContent>
         )}
-        <CardFooter>
+        <CardFooter className="flex-wrap">
           <Button variant="primary" onClick={() => retry()}>
             Try again
           </Button>

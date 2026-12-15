@@ -95,7 +95,7 @@ async function ProjectDetailContent({ slug }: { slug: string }) {
     updatedLabel && createdLabel && updatedLabel !== createdLabel;
 
   return (
-    <article className="space-y-12">
+    <article className="min-w-0 space-y-10 sm:space-y-12">
       <header className="space-y-6 border-b pb-8">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs uppercase tracking-wider text-muted-foreground">
           <span>Project</span>
@@ -174,7 +174,7 @@ async function ProjectDetailContent({ slug }: { slug: string }) {
             <img
               src={project.imageUrl}
               alt={`${project.title} preview`}
-              className="max-h-[480px] w-full object-cover"
+              className="max-h-[320px] w-full object-cover sm:max-h-[480px]"
             />
           </figure>
         </section>
@@ -244,8 +244,8 @@ async function ProjectDetailContent({ slug }: { slug: string }) {
 
 export default function ProjectDetailPage({ params }: ProjectRouteProps) {
   return (
-    <section className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
-      <div className="mb-8">
+    <section className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+      <div className="mb-6 sm:mb-8">
         <Link
           href="/projects"
           className={buttonVariants({ variant: "ghost", size: "sm", className: "-ml-3" })}

@@ -127,7 +127,7 @@ export function MarkdownContent({
   className?: string;
 }) {
   return (
-    <div className={cn("text-sm sm:text-base", className)}>
+    <div className={cn("min-w-0 break-words text-sm sm:text-base", className)}>
       <Markdown
         remarkPlugins={[remarkGfm]}
         urlTransform={defaultUrlTransform}

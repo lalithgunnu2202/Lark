@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { SiteNav, type NavItem } from "@/components/layout/site-nav";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 
 const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
   { href: "/", label: "Home" },
@@ -36,10 +37,15 @@ export function SiteHeader() {
           Lark Builds
         </Link>
 
-        {/* Suspense keeps layout prerenderable when cacheComponents is enabled */}
-        <Suspense fallback={<NavFallback />}>
-          <SiteNav items={PRIMARY_NAV_ITEMS} />
-        </Suspense>
+        <div className="flex items-center gap-1.5 sm:gap-5">
+          {/* Suspense keeps layout prerenderable when cacheComponents is enabled */}
+          <Suspense fallback={<NavFallback />}>
+            <SiteNav items={PRIMARY_NAV_ITEMS} />
+          </Suspense>
+          <div className="order-1 sm:order-2">
+            <ThemeToggle />
+          </div>
+        </div>
       </div>
     </header>
   );
