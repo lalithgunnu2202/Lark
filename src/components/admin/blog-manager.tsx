@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowUpRight,
   CheckCircle2,
@@ -255,11 +256,41 @@ export function BlogManager({
     setValue("projectIds", nextIds, { shouldValidate: true });
   }
 
+  function buildApiErrorMessage(
+    responseStatus: number,
+    serverError: string | undefined,
+    fallback: string,
+  ): string {
+    if (serverError) {
+      return serverError;
+    }
+    if (responseStatus === 401) {
+      return "Your session expired. Sign in again and retry.";
+    }
+    return fallback;
+  }
+
   async function onSubmit(values: BlogFormValues): Promise<void> {
     clearErrors();
     setStatusMessage(null);
 
-    const parsed = BlogInputSchema.safeParse(values);
+    const pendingTags = tagDraft
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const mergedTags = normalizeBlogTagList([
+      ...(values.tags ?? []),
+      ...pendingTags,
+    ]);
+    if (pendingTags.length > 0) {
+      setValue("tags", mergedTags);
+      setTagDraft("");
+    }
+
+    const parsed = BlogInputSchema.safeParse({
+      ...values,
+      tags: mergedTags,
+    });
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
         const field = issue.path[0];
@@ -269,6 +300,10 @@ export function BlogManager({
           });
         }
       }
+      setStatusMessage({
+        type: "error",
+        text: "Please fix the highlighted fields before saving.",
+      });
       return;
     }
 
@@ -299,7 +334,11 @@ export function BlogManager({
         }
         setStatusMessage({
           type: "error",
-          text: payload.error ?? "Unable to save article.",
+          text: buildApiErrorMessage(
+            response.status,
+            payload.error,
+            "Unable to save article.",
+          ),
         });
         return;
       }
@@ -355,7 +394,11 @@ export function BlogManager({
       if (!response.ok || !payload.blog) {
         setStatusMessage({
           type: "error",
-          text: payload.error ?? "Failed to update publish status.",
+          text: buildApiErrorMessage(
+            response.status,
+            payload.error,
+            "Failed to update publish status.",
+          ),
         });
         return;
       }
@@ -399,7 +442,11 @@ export function BlogManager({
       if (!response.ok || !payload.deleted) {
         setStatusMessage({
           type: "error",
-          text: payload.error ?? "Failed to delete article.",
+          text: buildApiErrorMessage(
+            response.status,
+            payload.error,
+            "Failed to delete article.",
+          ),
         });
         return;
       }
@@ -492,7 +539,9 @@ export function BlogManager({
           )}
         >
           <div className="flex items-center gap-2">
-            {statusMessage.type === "success" && (
+            {statusMessage.type === "error" ? (
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             )}
             <span>{statusMessage.text}</span>
@@ -533,6 +582,7 @@ export function BlogManager({
                     id="blog-title"
                     type="text"
                     disabled={isSubmitting}
+                    aria-invalid={errors.title ? "true" : undefined}
                     placeholder="Designing Predictable Background Workers"
                     className={INPUT_CLASS}
                     {...register("title", { onChange: handleTitleChange })}
@@ -566,6 +616,7 @@ export function BlogManager({
                     id="blog-slug"
                     type="text"
                     disabled={isSubmitting}
+                    aria-invalid={errors.slug ? "true" : undefined}
                     placeholder="designing-predictable-background-workers"
                     className={cn(INPUT_CLASS, "font-mono text-xs sm:text-sm")}
                     {...register("slug", { onChange: handleSlugChange })}
@@ -589,6 +640,7 @@ export function BlogManager({
                   id="blog-summary"
                   rows={3}
                   disabled={isSubmitting}
+                  aria-invalid={errors.summary ? "true" : undefined}
                   placeholder="Short description shown on blog cards and article headers."
                   className={TEXTAREA_CLASS}
                   {...register("summary")}

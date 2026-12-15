@@ -1,6 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { MongoError, ObjectId } from "mongodb";
-import type { BlogInput } from "@/lib/blog-schema";
+import { isValidBlogSlug, type BlogInput } from "@/lib/blog-schema";
 import { Collections, getCollection } from "@/lib/db";
 import { formatBlogDate } from "@/lib/discovery";
 import type { Blog, Project } from "@/types/models";
@@ -100,6 +100,16 @@ function cleanTags(value: unknown): string[] {
   return cleaned;
 }
 
+const BLOG_SUMMARY_PROJECTION = {
+  title: 1,
+  slug: 1,
+  summary: 1,
+  tags: 1,
+  publishedAt: 1,
+  createdAt: 1,
+  readingTimeMinutes: 1,
+} as const;
+
 function estimateReadingTimeMinutes(content: string): number {
   const words = content
     .trim()
@@ -111,16 +121,35 @@ function estimateReadingTimeMinutes(content: string): number {
   return Math.max(1, Math.ceil(words.length / 200));
 }
 
-function normalizeBlogSummary(doc: Blog): BlogSummary | null {
+function resolveReadingTimeMinutes(doc: Blog): number | null {
+  if (
+    typeof doc.readingTimeMinutes === "number" &&
+    Number.isFinite(doc.readingTimeMinutes) &&
+    doc.readingTimeMinutes >= 1
+  ) {
+    return Math.round(doc.readingTimeMinutes);
+  }
+  if (typeof doc.content === "string") {
+    return estimateReadingTimeMinutes(cleanText(doc.content));
+  }
+  return null;
+}
+
+function normalizeBlogSummary(
+  doc: Blog,
+  fallbackReadingTime?: number,
+): BlogSummary | null {
   const id = doc._id ? doc._id.toString() : "";
   const title = cleanText(doc.title);
   const slug = cleanText(doc.slug);
   const summary = cleanText(doc.summary);
-  const content = cleanText(doc.content);
 
   if (!id || !title || !slug) {
     return null;
   }
+
+  const readingTimeMinutes =
+    resolveReadingTimeMinutes(doc) ?? fallbackReadingTime ?? 1;
 
   return {
     id,
@@ -129,8 +158,48 @@ function normalizeBlogSummary(doc: Blog): BlogSummary | null {
     summary,
     tags: cleanTags(doc.tags),
     publishedAt: resolvePublishedAt(doc),
-    readingTimeMinutes: estimateReadingTimeMinutes(content),
+    readingTimeMinutes,
   };
+}
+
+async function normalizeBlogSummariesWithReadingTime(
+  collection: Awaited<ReturnType<typeof getCollection<Blog>>>,
+  docs: readonly Blog[],
+): Promise<BlogSummary[]> {
+  const missingContentIds: ObjectId[] = [];
+  for (const doc of docs) {
+    if (doc._id && resolveReadingTimeMinutes(doc) === null) {
+      missingContentIds.push(doc._id);
+    }
+  }
+
+  const fallbackById = new Map<string, number>();
+  if (missingContentIds.length > 0) {
+    const contentDocs = await collection
+      .find(
+        { _id: { $in: missingContentIds } },
+        { projection: { content: 1 } },
+      )
+      .toArray();
+    for (const contentDoc of contentDocs) {
+      if (contentDoc._id) {
+        fallbackById.set(
+          contentDoc._id.toString(),
+          estimateReadingTimeMinutes(cleanText(contentDoc.content)),
+        );
+      }
+    }
+  }
+
+  const blogs: BlogSummary[] = [];
+  for (const doc of docs) {
+    const docId = doc._id ? doc._id.toString() : "";
+    const normalized = normalizeBlogSummary(doc, fallbackById.get(docId));
+    if (normalized) {
+      blogs.push(normalized);
+    }
+  }
+  return blogs;
 }
 
 function normalizeBlogDetail(doc: Blog): BlogDetail | null {
@@ -237,22 +306,15 @@ export async function getPublishedBlogs(): Promise<BlogSummary[]> {
   try {
     const collection = await getCollection<Blog>(Collections.BLOGS);
     const docs = await collection
-      .find({ published: true })
+      .find({ published: true }, { projection: BLOG_SUMMARY_PROJECTION })
       .sort({ publishedAt: -1, createdAt: -1 })
       .toArray();
 
-    const blogs: BlogSummary[] = [];
-    for (const doc of docs) {
-      const normalized = normalizeBlogSummary(doc);
-      if (normalized) {
-        blogs.push(normalized);
-      }
-    }
-    return blogs;
+    return await normalizeBlogSummariesWithReadingTime(collection, docs);
   } catch (error: unknown) {
     if (error instanceof MongoError) {
       console.error("Failed to fetch blogs from MongoDB:", error.message);
-      return [];
+      throw new BlogStorageError();
     }
     throw error;
   }
@@ -266,7 +328,7 @@ export async function getPublishedBlogBySlug(
   cacheTag("blogs");
 
   const normalizedSlug = cleanText(slug);
-  if (!normalizedSlug || !process.env.MONGODB_URI) {
+  if (!isValidBlogSlug(normalizedSlug) || !process.env.MONGODB_URI) {
     return null;
   }
 
@@ -285,7 +347,7 @@ export async function getPublishedBlogBySlug(
   } catch (error: unknown) {
     if (error instanceof MongoError) {
       console.error("Failed to fetch blog detail from MongoDB:", error.message);
-      return null;
+      throw new BlogStorageError();
     }
     throw error;
   }
@@ -310,25 +372,21 @@ export async function getPublishedBlogsByProjectId(
   try {
     const collection = await getCollection<Blog>(Collections.BLOGS);
     const docs = await collection
-      .find({
-        published: true,
-        projectIds: new ObjectId(normalizedId),
-      })
+      .find(
+        {
+          published: true,
+          projectIds: new ObjectId(normalizedId),
+        },
+        { projection: BLOG_SUMMARY_PROJECTION },
+      )
       .sort({ publishedAt: -1, createdAt: -1 })
       .toArray();
 
-    const blogs: BlogSummary[] = [];
-    for (const doc of docs) {
-      const normalized = normalizeBlogSummary(doc);
-      if (normalized) {
-        blogs.push(normalized);
-      }
-    }
-    return blogs;
+    return await normalizeBlogSummariesWithReadingTime(collection, docs);
   } catch (error: unknown) {
     if (error instanceof MongoError) {
       console.error("Failed to fetch related blogs from MongoDB:", error.message);
-      return [];
+      throw new BlogStorageError();
     }
     throw error;
   }
@@ -415,6 +473,7 @@ export async function createBlog(input: BlogInput): Promise<AdminBlogRecord> {
       content: input.content,
       tags: input.tags,
       projectIds: projectObjectIds,
+      readingTimeMinutes: estimateReadingTimeMinutes(input.content),
       published: input.published,
       createdAt: now,
       updatedAt: now,
@@ -484,6 +543,7 @@ export async function updateBlog(
       content: input.content,
       tags: input.tags,
       projectIds: projectObjectIds,
+      readingTimeMinutes: estimateReadingTimeMinutes(input.content),
       published: input.published,
       updatedAt: now,
     };

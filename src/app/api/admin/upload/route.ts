@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireAdminSession, UnauthorizedError } from "@/lib/auth";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -10,6 +11,40 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/gif",
   "image/avif",
 ]);
+
+function detectImageMimeType(buffer: Buffer): string | null {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return "image/jpeg";
+  }
+
+  if (buffer.length >= 8 && buffer.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    return "image/png";
+  }
+
+  if (buffer.length >= 6) {
+    const header = buffer.subarray(0, 6).toString("ascii");
+    if (header === "GIF87a" || header === "GIF89a") {
+      return "image/gif";
+    }
+  }
+
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+
+  if (buffer.length >= 12 && buffer.subarray(4, 8).toString("ascii") === "ftyp") {
+    const brands = buffer.subarray(8, Math.min(buffer.length, 32)).toString("ascii");
+    if (brands.includes("avif") || brands.includes("avis")) {
+      return "image/avif";
+    }
+  }
+
+  return null;
+}
 
 function getCloudinaryConfig(): {
   cloudName: string;
@@ -29,6 +64,7 @@ function getCloudinaryConfig(): {
 
 function uploadBufferToCloudinary(
   buffer: Buffer,
+  mimeType: string,
   config: { cloudName: string; apiKey: string; apiSecret: string },
 ): Promise<{ url: string; publicId: string }> {
   cloudinary.config({
@@ -38,12 +74,20 @@ function uploadBufferToCloudinary(
     secure: true,
   });
 
+  const uploadOptions: Record<string, unknown> = {
+    folder: "lark/projects",
+    resource_type: "image",
+    allowed_formats: ["jpg", "jpeg", "png", "webp", "gif", "avif"],
+  };
+
+  // Preserve animated GIFs untouched while bounding oversized static uploads
+  if (mimeType !== "image/gif") {
+    uploadOptions.transformation = [{ width: 2000, crop: "limit" }];
+  }
+
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      {
-        folder: "lark/projects",
-        resource_type: "image",
-      },
+      uploadOptions,
       (error, result) => {
         if (error || !result?.secure_url) {
           reject(error ?? new Error("Upload did not return an image URL."));
@@ -111,8 +155,21 @@ export async function POST(request: Request) {
     }
 
     const arrayBuffer = await fileEntry.arrayBuffer();
+    const fileBuffer = Buffer.from(arrayBuffer);
+    const detectedMimeType = detectImageMimeType(fileBuffer);
+    if (!detectedMimeType || detectedMimeType !== fileEntry.type) {
+      return NextResponse.json(
+        {
+          error:
+            "File contents do not match an allowed image format (JPEG, PNG, WebP, GIF, or AVIF).",
+        },
+        { status: 400 },
+      );
+    }
+
     const uploaded = await uploadBufferToCloudinary(
-      Buffer.from(arrayBuffer),
+      fileBuffer,
+      detectedMimeType,
       config,
     );
 

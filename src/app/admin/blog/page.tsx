@@ -14,11 +14,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { RetryButton } from "@/components/ui/retry-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdminPageSession } from "@/lib/auth";
 import { BlogStorageError, getAllAdminBlogs } from "@/lib/blogs";
-import { getAllAdminProjects, ProjectStorageError } from "@/lib/projects";
-import { getTags } from "@/lib/tags";
+import { getAdminProjectOptions, ProjectStorageError } from "@/lib/projects";
+import { getTags, TagStorageError } from "@/lib/tags";
 
 export const metadata: Metadata = {
   title: "Blog Admin — Lark Builds",
@@ -50,17 +51,21 @@ async function AdminBlogContent() {
 
   let blogs = null;
   let tags = null;
-  let projects = null;
+  let projects: ProjectAssociationOption[] | null = null;
   let errorMessage: string | null = null;
 
   try {
     [blogs, tags, projects] = await Promise.all([
       getAllAdminBlogs(),
       getTags(),
-      getAllAdminProjects(),
+      getAdminProjectOptions(),
     ]);
   } catch (error: unknown) {
-    if (error instanceof BlogStorageError || error instanceof ProjectStorageError) {
+    if (
+      error instanceof BlogStorageError ||
+      error instanceof ProjectStorageError ||
+      error instanceof TagStorageError
+    ) {
       errorMessage = error.message;
     } else {
       errorMessage = "Unable to load articles right now.";
@@ -76,7 +81,8 @@ async function AdminBlogContent() {
             {errorMessage ?? "Unable to load articles right now."}
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-wrap items-center gap-2">
+          <RetryButton />
           <Link
             href="/admin"
             className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -89,18 +95,11 @@ async function AdminBlogContent() {
     );
   }
 
-  const projectOptions: ProjectAssociationOption[] = projects.map((project) => ({
-    id: project.id,
-    title: project.title,
-    slug: project.slug,
-    published: project.published,
-  }));
-
   return (
     <BlogManager
       initialBlogs={blogs}
       availableTags={tags}
-      availableProjects={projectOptions}
+      availableProjects={projects}
     />
   );
 }

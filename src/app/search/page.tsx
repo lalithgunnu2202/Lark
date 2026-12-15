@@ -10,11 +10,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { RetryButton } from "@/components/ui/retry-button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getPublishedBlogs } from "@/lib/blogs";
+import { BlogStorageError, getPublishedBlogs } from "@/lib/blogs";
 import { collectCombinedGroupedTags } from "@/lib/discovery";
-import { getPublishedProjects } from "@/lib/projects";
-import { buildTagCategoryMap, getTags } from "@/lib/tags";
+import { getPublishedProjects, ProjectStorageError } from "@/lib/projects";
+import { buildTagCategoryMap, getTags, TagStorageError } from "@/lib/tags";
 
 export const metadata: Metadata = {
   title: "Search — Lark Builds",
@@ -47,11 +48,68 @@ function SearchArchiveSkeleton() {
 }
 
 export default async function SearchPage() {
-  const [projects, blogs, tags] = await Promise.all([
-    getPublishedProjects(),
-    getPublishedBlogs(),
-    getTags(),
-  ]);
+  let projects = null;
+  let blogs = null;
+  let tags = null;
+  let loadError: string | null = null;
+
+  try {
+    [projects, blogs, tags] = await Promise.all([
+      getPublishedProjects(),
+      getPublishedBlogs(),
+      getTags(),
+    ]);
+  } catch (error: unknown) {
+    loadError =
+      error instanceof ProjectStorageError ||
+      error instanceof BlogStorageError ||
+      error instanceof TagStorageError
+        ? error.message
+        : "Unable to load search content right now.";
+  }
+
+  if (loadError || !projects || !blogs || !tags) {
+    return (
+      <section
+        aria-labelledby="search-discovery-heading"
+        className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12"
+      >
+        <div className="mb-6 max-w-2xl sm:mb-8">
+          <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+            Discovery
+          </p>
+          <h1
+            id="search-discovery-heading"
+            className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl"
+          >
+            Search
+          </h1>
+          <p className="mt-2 text-muted-foreground">
+            Search across published projects and technical articles by keyword,
+            technology, domain, and topic.
+          </p>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Unable to load search</CardTitle>
+            <CardDescription>
+              {loadError ?? "Unable to load search content right now."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center gap-2">
+            <RetryButton />
+            <Link
+              href="/"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              Return home
+            </Link>
+          </CardContent>
+        </Card>
+      </section>
+    );
+  }
 
   const categoryMap = buildTagCategoryMap(tags);
   const groupedTags = collectCombinedGroupedTags(projects, blogs, categoryMap);

@@ -2,6 +2,7 @@ import { MongoError, ObjectId } from "mongodb";
 import { getServerSession, type NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { z } from "zod";
 import { Collections, getCollection } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
@@ -26,11 +27,30 @@ export class UnauthorizedError extends Error {
 }
 
 export function getAuthSecret(): string | undefined {
-  return process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || undefined;
+  const rawSecret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+  const trimmed = rawSecret?.trim();
+  return trimmed || undefined;
 }
+
+function resolveUseSecureCookies(): boolean | undefined {
+  const configuredUrl = (
+    process.env.NEXTAUTH_URL ??
+    process.env.AUTH_URL ??
+    ""
+  ).trim();
+  if (!configuredUrl) {
+    return undefined;
+  }
+  return configuredUrl.startsWith("https://");
+}
+
+const configuredUseSecureCookies = resolveUseSecureCookies();
 
 export const authOptions: NextAuthOptions = {
   secret: getAuthSecret(),
+  ...(configuredUseSecureCookies !== undefined
+    ? { useSecureCookies: configuredUseSecureCookies }
+    : {}),
   session: {
     strategy: "jwt",
     maxAge: 7 * 24 * 60 * 60,
@@ -52,6 +72,10 @@ export const authOptions: NextAuthOptions = {
         }
 
         const normalizedEmail = parsed.data.email.toLowerCase();
+
+        if (!process.env.MONGODB_URI) {
+          throw new Error("Authentication service is not configured.");
+        }
 
         try {
           const users = await getCollection<User>(Collections.USERS);
@@ -75,7 +99,7 @@ export const authOptions: NextAuthOptions = {
         } catch (error: unknown) {
           if (error instanceof MongoError) {
             console.error("Authentication lookup failed:", error.message);
-            return null;
+            throw new Error("Authentication service is temporarily unavailable.");
           }
           throw error;
         }
@@ -99,6 +123,8 @@ export const authOptions: NextAuthOptions = {
 };
 
 export async function getAdminSession(): Promise<AdminSession | null> {
+  await connection();
+
   const secret = getAuthSecret();
   if (!secret || !process.env.MONGODB_URI) {
     return null;

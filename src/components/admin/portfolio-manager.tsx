@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch, type FieldPath } from "react-hook-form";
 import {
+  AlertCircle,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
@@ -208,7 +209,23 @@ export function PortfolioManager({ initialRecord }: PortfolioManagerProps) {
     clearErrors();
     setStatusMessage(null);
 
-    const parsed = PortfolioInputSchema.safeParse(values);
+    const pendingSkills = skillDraft
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const mergedSkills = normalizeStringList(
+      [...(values.skills ?? []), ...pendingSkills],
+      true,
+    );
+    if (pendingSkills.length > 0) {
+      setValue("skills", mergedSkills, { shouldDirty: true });
+      setSkillDraft("");
+    }
+
+    const parsed = PortfolioInputSchema.safeParse({
+      ...values,
+      skills: mergedSkills,
+    });
     if (!parsed.success) {
       const fieldErrors = extractPortfolioFieldErrors(parsed.error.issues);
       for (const [field, message] of Object.entries(fieldErrors)) {
@@ -247,7 +264,11 @@ export function PortfolioManager({ initialRecord }: PortfolioManagerProps) {
         }
         setStatusMessage({
           type: "error",
-          text: payload.error ?? "Unable to save portfolio content.",
+          text:
+            payload.error ??
+            (response.status === 401
+              ? "Your session expired. Sign in again and retry."
+              : "Unable to save portfolio content."),
         });
         return;
       }
@@ -326,7 +347,9 @@ export function PortfolioManager({ initialRecord }: PortfolioManagerProps) {
           )}
         >
           <div className="flex items-center gap-2">
-            {statusMessage.type === "success" && (
+            {statusMessage.type === "error" ? (
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             )}
             <span>{statusMessage.text}</span>

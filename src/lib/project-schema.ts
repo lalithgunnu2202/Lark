@@ -2,6 +2,15 @@ import { z } from "zod";
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+export function isValidProjectSlug(slug: string): boolean {
+  const normalized = slug.trim();
+  return (
+    normalized.length >= 2 &&
+    normalized.length <= 120 &&
+    SLUG_PATTERN.test(normalized)
+  );
+}
+
 export function slugifyProjectTitle(value: string): string {
   return value
     .trim()
@@ -107,3 +116,16 @@ export const ProjectInputSchema = z.object({
 
 export type ProjectFormValues = z.input<typeof ProjectInputSchema>;
 export type ProjectInput = z.output<typeof ProjectInputSchema>;
+
+export function extractProjectFieldErrors(
+  issues: readonly { path: PropertyKey[]; message: string }[],
+): Record<string, string> {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of issues) {
+    const key = issue.path.length > 0 ? String(issue.path[0]) : "form";
+    if (!fieldErrors[key]) {
+      fieldErrors[key] = issue.message;
+    }
+  }
+  return fieldErrors;
+}

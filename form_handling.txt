@@ -1,0 +1,54 @@
+  Completed Module 4.2: Validation and error handling (docs/roadmap.md).
+  Summary of Changes
+  • Database & Data Layer
+      • src/lib/db.ts:30-33: Added serverSelectionTimeoutMS: 5000 and connectTimeoutMS: 5000 to MongoClient so connection failures surface promptly.
+      • src/lib/projects.ts, src/lib/blogs.ts, src/lib/tags.ts: Validated slug format (isValidProjectSlug / isValidBlogSlug) before querying,
+      propagated ProjectStorageError, BlogStorageError, and TagStorageError on MongoError in public queries instead of masking outages as empty lists
+      or 404s, and removed dangling projectIds from blogs when deleting a project.
+      • src/lib/auth.ts:56-86: Threw explicit service-unavailable errors in CredentialsProvider.authorize on missing MONGODB_URI or MongoError
+      instead of returning null (which previously reported invalid credentials).
+  • API & Validation Helpers
+      • src/lib/project-schema.ts:5-129, src/lib/blog-schema.ts:6-14: Added isValidProjectSlug, extractProjectFieldErrors, and isValidBlogSlug.
+      • src/app/api/admin/projects/route.ts, projects/[id]/route.ts
+      file:///C:/personal/LARK_TECH/Portfolio/lark/src/app/api/admin/projects/%5Bid%5D/route.ts: Reused extractProjectFieldErrors and revalidated the
+      "blogs" cache tag alongside "projects" on project updates and deletions.
+  • Page Error, Empty, Loading & 404 States
+      • src/components/ui/retry-button.tsx: Added a reusable client refresh button (router.refresh()) for Server Component error cards.
+      • projects/[slug]/not-found.tsx file:///C:/personal/LARK_TECH/Portfolio/lark/src/app/projects/%5Bslug%5D/not-found.tsx, blog/[slug]/not-found.
+      tsx file:///C:/personal/LARK_TECH/Portfolio/lark/src/app/blog/%5Bslug%5D/not-found.tsx: Added segment 404 pages for missing projects and
+      articles.
+      • src/app/projects/page.tsx, src/app/blog/page.tsx, src/app/search/page.tsx, projects/[slug]/page.tsx
+      file:///C:/personal/LARK_TECH/Portfolio/lark/src/app/projects/%5Bslug%5D/page.tsx, blog/[slug]/page.tsx
+      file:///C:/personal/LARK_TECH/Portfolio/lark/src/app/blog/%5Bslug%5D/page.tsx, src/app/idea/page.tsx, src/app/ideas/page.tsx,
+      src/app/admin/projects/page.tsx, src/app/admin/blog/page.tsx, src/app/admin/portfolio/page.tsx: Caught storage errors cleanly with error cards
+      and <RetryButton />, handled generateMetadata storage failures safely, and degraded optional quick-add tags gracefully on /idea.
+  • Client Forms
+      • src/components/admin/login-form.tsx: Added Zod email/password validation, field-level errors with aria-invalid/aria-describedby, and
+      distinction between CredentialsSignin and service errors.
+      • src/components/admin/project-manager.tsx, src/components/admin/blog-manager.tsx, src/components/admin/portfolio-manager.tsx: Added submit-
+      time error banners on validation failure, auto-merged pending tag/skill drafts on submit, added 401 session-expired messages, pre-validated
+      upload file type/size (5 MB max) and image preview onError fallback in ProjectManager, and added aria-invalid attributes.
+
+
+  Verification
+
+  • npm run lint and npx tsc --noEmit: Passed with 0 errors.
+  • npm run build (with BypassSandbox: true for Turbopack NTFS junctions, Google Fonts, and MongoDB prerendering): Compiled and generated all 22
+  routes cleanly.
+  • Schema & slug checks via Node (11/11 assertions passed): Verified valid/invalid slugs, URL/email/ObjectId rejections, empty/invalid status &
+  reorder rejections, and field error extraction.
+  • Live next start route & failure checks:
+      • Public routes (/, /projects, /blog, /search): 200.
+      • Unmatched route (/non-existent-route-404): 404.
+      • Missing/invalid slugs (/projects/missing-project-slug-404, /projects/invalid%20slug!, /blog/missing-article-slug-404): Rendered Project not
+      found / Article not found UI with <meta name="robots" content="noindex"> (with cacheComponents: true, Next.js streams these with 200 + noindex).
+      • Unauthenticated protected pages (/admin, /idea, /ideas): 307 redirect to /admin/login.
+      • Unauthenticated APIs (/api/admin/projects, /api/admin/blogs, /api/admin/portfolio, /api/ideas): 401 Unauthorized.
+      • Simulated DB outage (MONGODB_URI=mongodb://127.0.0.1:27999/lark on /projects/db-outage-check and /blog/db-outage-check): Rendered "Unable to
+      load project" and "Unable to load article" error cards within ~5s instead of 404.
+  • Not checked: Interactive browser submissions (e.g., authenticated create/edit/delete/duplicate-slug flows and Cloudinary upload in the browser
+  UI).
+
+  Roadmap Status: Module 4.2 Validation and error handling is complete.
+  Next smallest executable task: Begin Module 4.3 Performance and security (audit queries/media, server-side authorization/validation, secret
+  handling, and responsive/accessibility checks) when you approve.

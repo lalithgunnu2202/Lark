@@ -1,0 +1,49 @@
+Roadmap module: 4.3 Performance and security — Complete (verified against build, database, and production server checks).
+  Summary of changes
+
+  • Database connection pooling, indexes, and query projections:
+      • Updated src/lib/db.ts to cache both the MongoClient instance and the in-flight connection promise on globalThis (preventing duplicate client
+      creation across concurrent cold-start requests and dev hot reloads), and added compound indexes in initializeDatabase for published/admin
+      project and blog queries.
+      • Added PROJECT_SUMMARY_PROJECTION and getAdminProjectOptions in src/lib/projects.ts, and switched src/app/admin/blog/page.tsx to use
+      getAdminProjectOptions so project lists and blog-association options do not fetch full Markdown bodies.
+      • Added optional readingTimeMinutes on Blog in src/types/models.ts, persisted it on write in src/lib/blogs.ts, and added
+      BLOG_SUMMARY_PROJECTION + normalizeBlogSummariesWithReadingTime (which only fetches content for legacy documents missing readingTimeMinutes).
+  • Media optimization:
+      • Configured images.remotePatterns for res.cloudinary.com in next.config.ts and replaced <img> on src/app/projects/[slug]/page.tsx with
+      next/image (unoptimized fallback via isOptimizableImageSrc for arbitrary non-Cloudinary external URLs).
+  • Security, upload validation, and auth consistency:
+      • Added detectImageMimeType magic-byte verification (JPEG, PNG, GIF, WebP, AVIF) and Cloudinary allowed_formats / limit resizing for non-GIF
+      uploads in src/app/api/admin/upload/route.ts.
+      • Added HTTP security headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, X-DNS-Prefetch-Control), Cache-
+      Control: no-store, max-age=0 on /api/admin/* and /api/ideas/*, and X-Robots-Tag: noindex, nofollow on /admin/*, /idea/*, /ideas/*, /api/admin/*,
+      and /api/ideas/* in next.config.ts.
+      • Updated src/lib/auth.ts to call await connection() inside getAdminSession (fixing a blocking-prerender-crypto error triggered on /admin/login
+      under Next.js 16 cacheComponents), trim getAuthSecret, align useSecureCookies with proxy.ts when AUTH_URL/NEXTAUTH_URL is configured, and
+      clarify NEXTAUTH_URL/NEXTAUTH_SECRET in .env.example.
+  • Accessibility:
+      • Added keyboard focus-within / focus-visible ring styles to the file-upload label, Write/Preview tabs, and inline tag/slug/dismiss buttons in
+      src/components/admin/project-manager.tsx.
+
+
+  New helper used: connection() from "next/server" tells Next.js 16 cacheComponents to wait for a real incoming request before executing dynamic code
+  (such as NextAuth's CSRF/session token checks) inside <Suspense> boundaries.
+
+  Verification
+
+  • npm run lint and npx tsc --noEmit: passed (exit code 0).
+  • npx tsx --env-file=.env src/lib/test-db.ts: passed (Indexes are in place, Stored, read and removed a test record).
+  • npm run build: passed (exit code 0, 22/22 routes generated).
+  • Production server smoke test (next start -p 3099 with curl.exe):
+      • /, /projects, /blog, /search, /admin/login returned 200 OK with expected security headers (and no blocking-prerender-crypto error on
+      /admin/login).
+      • /admin, /idea, /ideas returned 307 Temporary Redirect to /admin/login?callbackUrl=... with X-Robots-Tag: noindex, nofollow.
+      • /api/admin/projects, /api/admin/blogs, /api/admin/portfolio, /api/admin/upload, /api/ideas returned 401 Unauthorized with Cache-Control: no-
+      store, max-age=0 and X-Robots-Tag: noindex, nofollow.
+  • Not verified: Authenticated admin sign-in/CRUD, live Cloudinary file uploads, and interactive browser/mobile viewport testing.
+
+  Notes & Risks
+
+  • NextAuth v4 logs [next-auth][warn][NEXTAUTH_URL] when only AUTH_URL is set in .env without NEXTAUTH_URL; set NEXTAUTH_URL and NEXTAUTH_SECRET in
+  production if deploying outside Vercel.
+  • Untracked notes files (form_handling.txt, performance_handling.txt) and pre-existing uncommitted Phase 4.2 changes remain in the working tree.

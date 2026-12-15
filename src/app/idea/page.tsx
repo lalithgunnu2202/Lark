@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import { IdeaCaptureForm } from "@/components/ideas/idea-capture-form";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdminPageSession } from "@/lib/auth";
-import { getTags } from "@/lib/tags";
+import type { TagItem } from "@/lib/discovery";
+import { getTags, TagStorageError } from "@/lib/tags";
 
 export const metadata: Metadata = {
   title: "Capture Idea — Lark Builds",
@@ -34,7 +35,15 @@ function IdeaCaptureSkeleton() {
 
 async function IdeaCaptureContent() {
   await requireAdminPageSession("/idea");
-  const availableTags = await getTags();
+
+  let availableTags: TagItem[] = [];
+  try {
+    availableTags = await getTags();
+  } catch (error: unknown) {
+    if (!(error instanceof TagStorageError)) {
+      throw error;
+    }
+  }
 
   return <IdeaCaptureForm availableTags={availableTags} />;
 }

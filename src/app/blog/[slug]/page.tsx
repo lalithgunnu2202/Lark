@@ -6,10 +6,25 @@ import { ArrowLeft } from "lucide-react";
 import { ProjectCard } from "@/components/projects/project-card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { MarkdownContent } from "@/components/ui/markdown-content";
+import { RetryButton } from "@/components/ui/retry-button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatBlogDate, getPublishedBlogBySlug } from "@/lib/blogs";
-import { getPublishedProjectsByBlogId } from "@/lib/projects";
+import {
+  BlogStorageError,
+  formatBlogDate,
+  getPublishedBlogBySlug,
+} from "@/lib/blogs";
+import {
+  getPublishedProjectsByBlogId,
+  ProjectStorageError,
+} from "@/lib/projects";
 
 interface BlogRouteProps {
   params: Promise<{ slug: string }>;
@@ -19,20 +34,28 @@ export async function generateMetadata({
   params,
 }: BlogRouteProps): Promise<Metadata> {
   const { slug } = await params;
-  const article = await getPublishedBlogBySlug(slug);
 
-  if (!article) {
+  try {
+    const article = await getPublishedBlogBySlug(slug);
+
+    if (!article) {
+      return {
+        title: "Article Not Found — Lark Builds",
+        description: "The requested article could not be found.",
+      };
+    }
+
     return {
-      title: "Article Not Found — Lark Builds",
-      description: "The requested article could not be found.",
+      title: `${article.title} — Lark Builds`,
+      description:
+        article.summary || "Technical article and implementation notes.",
+    };
+  } catch {
+    return {
+      title: "Article Unavailable — Lark Builds",
+      description: "Unable to load article details right now.",
     };
   }
-
-  return {
-    title: `${article.title} — Lark Builds`,
-    description:
-      article.summary || "Technical article and implementation notes.",
-  };
 }
 
 function BlogDetailSkeleton() {
@@ -63,13 +86,54 @@ function BlogDetailSkeleton() {
 }
 
 async function BlogDetailContent({ slug }: { slug: string }) {
-  const article = await getPublishedBlogBySlug(slug);
+  let article = null;
+  let loadError: string | null = null;
+
+  try {
+    article = await getPublishedBlogBySlug(slug);
+  } catch (error: unknown) {
+    loadError =
+      error instanceof BlogStorageError
+        ? error.message
+        : "Unable to load this article right now.";
+  }
+
+  if (loadError) {
+    return (
+      <Card className="max-w-xl">
+        <CardHeader>
+          <CardTitle>Unable to load article</CardTitle>
+          <CardDescription>{loadError}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-2">
+          <RetryButton />
+          <Link
+            href="/blog"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Browse articles
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
 
   if (!article) {
     notFound();
   }
 
-  const relatedProjects = await getPublishedProjectsByBlogId(article.id);
+  let relatedProjects = [] as Awaited<ReturnType<typeof getPublishedProjectsByBlogId>>;
+  let relatedError: string | null = null;
+
+  try {
+    relatedProjects = await getPublishedProjectsByBlogId(article.id);
+  } catch (error: unknown) {
+    relatedError =
+      error instanceof ProjectStorageError
+        ? error.message
+        : "Related projects are temporarily unavailable.";
+  }
+
   const publishedLabel = formatBlogDate(article.publishedAt);
   const updatedLabel = formatBlogDate(article.updatedAt);
   const showUpdated =
@@ -127,7 +191,7 @@ async function BlogDetailContent({ slug }: { slug: string }) {
         )}
       </section>
 
-      {relatedProjects.length > 0 && (
+      {(relatedError || relatedProjects.length > 0) && (
         <section
           aria-labelledby="related-projects-heading"
           className="border-t pt-10"
@@ -144,11 +208,20 @@ async function BlogDetailContent({ slug }: { slug: string }) {
             </h2>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {relatedProjects.map((project) => (
-              <ProjectCard key={project.id} project={project} />
-            ))}
-          </div>
+          {relatedError ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Related projects unavailable</CardTitle>
+                <CardDescription>{relatedError}</CardDescription>
+              </CardHeader>
+            </Card>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {relatedProjects.map((project) => (
+                <ProjectCard key={project.id} project={project} />
+              ))}
+            </div>
+          )}
         </section>
       )}
     </article>

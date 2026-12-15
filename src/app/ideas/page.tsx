@@ -1,12 +1,17 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { IdeaDashboard } from "@/components/ideas/idea-dashboard";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
+  CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { RetryButton } from "@/components/ui/retry-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdminPageSession } from "@/lib/auth";
 import { getAllIdeas, IdeaStorageError } from "@/lib/ideas";
@@ -67,6 +72,16 @@ async function IdeaDashboardContent() {
             {errorMessage ?? "Unable to load ideas right now."}
           </CardDescription>
         </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-2">
+          <RetryButton />
+          <Link
+            href="/admin"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>Back to dashboard</span>
+          </Link>
+        </CardContent>
       </Card>
     );
   }

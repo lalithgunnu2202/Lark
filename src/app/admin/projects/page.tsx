@@ -11,10 +11,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { RetryButton } from "@/components/ui/retry-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdminPageSession } from "@/lib/auth";
 import { getAllAdminProjects, ProjectStorageError } from "@/lib/projects";
-import { getTags } from "@/lib/tags";
+import { getTags, TagStorageError } from "@/lib/tags";
 
 export const metadata: Metadata = {
   title: "Projects Admin — Lark Builds",
@@ -51,10 +52,11 @@ async function AdminProjectsContent() {
   try {
     [projects, tags] = await Promise.all([getAllAdminProjects(), getTags()]);
   } catch (error: unknown) {
-    errorMessage =
-      error instanceof ProjectStorageError
-        ? error.message
-        : "Unable to load projects right now.";
+    if (error instanceof ProjectStorageError || error instanceof TagStorageError) {
+      errorMessage = error.message;
+    } else {
+      errorMessage = "Unable to load projects right now.";
+    }
   }
 
   if (errorMessage || !projects || !tags) {
@@ -66,7 +68,8 @@ async function AdminProjectsContent() {
             {errorMessage ?? "Unable to load projects right now."}
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-wrap items-center gap-2">
+          <RetryButton />
           <Link
             href="/admin"
             className={buttonVariants({ variant: "outline", size: "sm" })}

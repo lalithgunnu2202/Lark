@@ -1,7 +1,10 @@
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { requireAdminSession, UnauthorizedError } from "@/lib/auth";
-import { ProjectInputSchema } from "@/lib/project-schema";
+import {
+  extractProjectFieldErrors,
+  ProjectInputSchema,
+} from "@/lib/project-schema";
 import {
   deleteProject,
   DuplicateProjectSlugError,
@@ -13,19 +16,6 @@ import {
 
 interface ProjectRouteContext {
   params: Promise<{ id: string }>;
-}
-
-function extractFieldErrors(
-  issues: readonly { path: PropertyKey[]; message: string }[],
-): Record<string, string> {
-  const fieldErrors: Record<string, string> = {};
-  for (const issue of issues) {
-    const key = issue.path.length > 0 ? String(issue.path[0]) : "form";
-    if (!fieldErrors[key]) {
-      fieldErrors[key] = issue.message;
-    }
-  }
-  return fieldErrors;
 }
 
 export async function GET(_request: Request, context: ProjectRouteContext) {
@@ -77,7 +67,7 @@ export async function PATCH(request: Request, context: ProjectRouteContext) {
       return NextResponse.json(
         {
           error: "Please fix the highlighted fields.",
-          fieldErrors: extractFieldErrors(parsed.error.issues),
+          fieldErrors: extractProjectFieldErrors(parsed.error.issues),
         },
         { status: 400 },
       );
@@ -89,6 +79,7 @@ export async function PATCH(request: Request, context: ProjectRouteContext) {
     }
 
     revalidateTag("projects", { expire: 0 });
+    revalidateTag("blogs", { expire: 0 });
     return NextResponse.json({ project });
   } catch (error: unknown) {
     if (error instanceof UnauthorizedError) {
@@ -128,6 +119,7 @@ export async function DELETE(_request: Request, context: ProjectRouteContext) {
     }
 
     revalidateTag("projects", { expire: 0 });
+    revalidateTag("blogs", { expire: 0 });
     return NextResponse.json({ deleted: true });
   } catch (error: unknown) {
     if (error instanceof UnauthorizedError) {

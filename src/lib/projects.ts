@@ -1,7 +1,7 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { MongoError, ObjectId } from "mongodb";
 import { Collections, getCollection } from "@/lib/db";
-import type { ProjectInput } from "@/lib/project-schema";
+import { isValidProjectSlug, type ProjectInput } from "@/lib/project-schema";
 import type { Blog, Project } from "@/types/models";
 
 export interface ProjectSummary {
@@ -24,6 +24,21 @@ export interface ProjectDetail extends ProjectSummary {
 export interface AdminProjectRecord extends ProjectDetail {
   published: boolean;
 }
+
+export interface AdminProjectOption {
+  id: string;
+  title: string;
+  slug: string;
+  published: boolean;
+}
+
+const PROJECT_SUMMARY_PROJECTION = {
+  title: 1,
+  slug: 1,
+  summary: 1,
+  technologies: 1,
+  createdAt: 1,
+} as const;
 
 export class DuplicateProjectSlugError extends Error {
   constructor(slug: string) {
@@ -214,7 +229,7 @@ export async function getPublishedProjects(): Promise<ProjectSummary[]> {
   try {
     const collection = await getCollection<Project>(Collections.PROJECTS);
     const docs = await collection
-      .find({ published: true })
+      .find({ published: true }, { projection: PROJECT_SUMMARY_PROJECTION })
       .sort({ createdAt: -1 })
       .toArray();
 
@@ -229,7 +244,7 @@ export async function getPublishedProjects(): Promise<ProjectSummary[]> {
   } catch (error: unknown) {
     if (error instanceof MongoError) {
       console.error("Failed to fetch projects from MongoDB:", error.message);
-      return [];
+      throw new ProjectStorageError();
     }
     throw error;
   }
@@ -243,7 +258,7 @@ export async function getPublishedProjectBySlug(
   cacheTag("projects");
 
   const normalizedSlug = cleanText(slug);
-  if (!normalizedSlug || !process.env.MONGODB_URI) {
+  if (!isValidProjectSlug(normalizedSlug) || !process.env.MONGODB_URI) {
     return null;
   }
 
@@ -262,7 +277,7 @@ export async function getPublishedProjectBySlug(
   } catch (error: unknown) {
     if (error instanceof MongoError) {
       console.error("Failed to fetch project detail from MongoDB:", error.message);
-      return null;
+      throw new ProjectStorageError();
     }
     throw error;
   }
@@ -318,10 +333,13 @@ export async function getPublishedProjectsByBlogId(
 
     const projectsCollection = await getCollection<Project>(Collections.PROJECTS);
     const docs = await projectsCollection
-      .find({
-        _id: { $in: projectObjectIds },
-        published: true,
-      })
+      .find(
+        {
+          _id: { $in: projectObjectIds },
+          published: true,
+        },
+        { projection: PROJECT_SUMMARY_PROJECTION },
+      )
       .sort({ createdAt: -1 })
       .toArray();
 
@@ -336,7 +354,44 @@ export async function getPublishedProjectsByBlogId(
   } catch (error: unknown) {
     if (error instanceof MongoError) {
       console.error("Failed to fetch related projects from MongoDB:", error.message);
-      return [];
+      throw new ProjectStorageError();
+    }
+    throw error;
+  }
+}
+
+export async function getAdminProjectOptions(): Promise<AdminProjectOption[]> {
+  if (!process.env.MONGODB_URI) {
+    throw new ProjectStorageError("MONGODB_URI is not configured.");
+  }
+
+  try {
+    const collection = await getCollection<Project>(Collections.PROJECTS);
+    const docs = await collection
+      .find({}, { projection: { title: 1, slug: 1, published: 1 } })
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .toArray();
+
+    const options: AdminProjectOption[] = [];
+    for (const doc of docs) {
+      const id = doc._id ? doc._id.toString() : "";
+      const title = cleanText(doc.title);
+      const slug = cleanText(doc.slug);
+      if (!id || !title || !slug) {
+        continue;
+      }
+      options.push({
+        id,
+        title,
+        slug,
+        published: doc.published === true,
+      });
+    }
+    return options;
+  } catch (error: unknown) {
+    if (error instanceof MongoError) {
+      console.error("Failed to fetch admin project options from MongoDB:", error.message);
+      throw new ProjectStorageError();
     }
     throw error;
   }
@@ -529,7 +584,18 @@ export async function deleteProject(id: string): Promise<boolean> {
   try {
     const collection = await getCollection<Project>(Collections.PROJECTS);
     const result = await collection.deleteOne({ _id: objectId });
-    return result.deletedCount > 0;
+    if (result.deletedCount === 0) {
+      return false;
+    }
+
+    // Remove dangling project links from blog posts so future edits stay valid
+    const blogsCollection = await getCollection<Blog>(Collections.BLOGS);
+    await blogsCollection.updateMany(
+      { projectIds: objectId },
+      { $pull: { projectIds: objectId } },
+    );
+
+    return true;
   } catch (error: unknown) {
     if (error instanceof MongoError) {
       console.error("Failed to delete project in MongoDB:", error.message);

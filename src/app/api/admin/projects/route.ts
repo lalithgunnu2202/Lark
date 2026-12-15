@@ -1,26 +1,16 @@
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { requireAdminSession, UnauthorizedError } from "@/lib/auth";
-import { ProjectInputSchema } from "@/lib/project-schema";
+import {
+  extractProjectFieldErrors,
+  ProjectInputSchema,
+} from "@/lib/project-schema";
 import {
   createProject,
   DuplicateProjectSlugError,
   getAllAdminProjects,
   ProjectStorageError,
 } from "@/lib/projects";
-
-function extractFieldErrors(
-  issues: readonly { path: PropertyKey[]; message: string }[],
-): Record<string, string> {
-  const fieldErrors: Record<string, string> = {};
-  for (const issue of issues) {
-    const key = issue.path.length > 0 ? String(issue.path[0]) : "form";
-    if (!fieldErrors[key]) {
-      fieldErrors[key] = issue.message;
-    }
-  }
-  return fieldErrors;
-}
 
 export async function GET() {
   try {
@@ -61,7 +51,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error: "Please fix the highlighted fields.",
-          fieldErrors: extractFieldErrors(parsed.error.issues),
+          fieldErrors: extractProjectFieldErrors(parsed.error.issues),
         },
         { status: 400 },
       );

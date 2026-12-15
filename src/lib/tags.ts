@@ -18,6 +18,13 @@ export {
   type TagItem,
 };
 
+export class TagStorageError extends Error {
+  constructor(message = "Database storage is currently unavailable.") {
+    super(message);
+    this.name = "TagStorageError";
+  }
+}
+
 function cleanText(value: unknown): string {
   if (typeof value !== "string") {
     return "";
@@ -68,7 +75,7 @@ export async function getTags(): Promise<TagItem[]> {
   } catch (error: unknown) {
     if (error instanceof MongoError) {
       console.error("Failed to fetch tags from MongoDB:", error.message);
-      return [];
+      throw new TagStorageError();
     }
     throw error;
   }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowUpRight,
   CheckCircle2,
@@ -59,6 +60,15 @@ const INPUT_CLASS =
 const TEXTAREA_CLASS =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50";
 
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const ALLOWED_UPLOAD_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+]);
+
 const EMPTY_FORM_VALUES: ProjectFormValues = {
   title: "",
   slug: "",
@@ -108,6 +118,7 @@ export function ProjectManager({
   const [tagDraft, setTagDraft] = useState("");
   const [contentTab, setContentTab] = useState<"write" | "preview">("write");
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [failedPreviewUrl, setFailedPreviewUrl] = useState<string | null>(null);
   const [busyProjectId, setBusyProjectId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{
@@ -236,6 +247,20 @@ export function ProjectManager({
     setValue("technologies", nextList, { shouldValidate: true });
   }
 
+  function buildApiErrorMessage(
+    responseStatus: number,
+    serverError: string | undefined,
+    fallback: string,
+  ): string {
+    if (serverError) {
+      return serverError;
+    }
+    if (responseStatus === 401) {
+      return "Your session expired. Sign in again and retry.";
+    }
+    return fallback;
+  }
+
   async function handleImageFileChange(
     event: ChangeEvent<HTMLInputElement>,
   ): Promise<void> {
@@ -245,9 +270,24 @@ export function ProjectManager({
       return;
     }
 
-    setIsUploadingImage(true);
     clearErrors("imageUrl");
     setStatusMessage(null);
+
+    if (!ALLOWED_UPLOAD_MIME_TYPES.has(file.type)) {
+      setError("imageUrl", {
+        message: "Unsupported image format. Use JPEG, PNG, WebP, GIF, or AVIF.",
+      });
+      return;
+    }
+
+    if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+      setError("imageUrl", {
+        message: "Image must be between 1 byte and 5 MB.",
+      });
+      return;
+    }
+
+    setIsUploadingImage(true);
 
     try {
       const formData = new FormData();
@@ -264,13 +304,16 @@ export function ProjectManager({
 
       if (!response.ok || !payload.url) {
         setError("imageUrl", {
-          message:
-            payload.error ??
+          message: buildApiErrorMessage(
+            response.status,
+            payload.error,
             "Failed to upload image. You can paste a URL instead.",
+          ),
         });
         return;
       }
 
+      setFailedPreviewUrl(null);
       setValue("imageUrl", payload.url, { shouldValidate: true });
       setStatusMessage({
         type: "success",
@@ -289,7 +332,23 @@ export function ProjectManager({
     clearErrors();
     setStatusMessage(null);
 
-    const parsed = ProjectInputSchema.safeParse(values);
+    const pendingTags = tagDraft
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const mergedTechnologies = normalizeTechnologyList([
+      ...(values.technologies ?? []),
+      ...pendingTags,
+    ]);
+    if (pendingTags.length > 0) {
+      setValue("technologies", mergedTechnologies);
+      setTagDraft("");
+    }
+
+    const parsed = ProjectInputSchema.safeParse({
+      ...values,
+      technologies: mergedTechnologies,
+    });
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
         const field = issue.path[0];
@@ -299,6 +358,10 @@ export function ProjectManager({
           });
         }
       }
+      setStatusMessage({
+        type: "error",
+        text: "Please fix the highlighted fields before saving.",
+      });
       return;
     }
 
@@ -329,7 +392,11 @@ export function ProjectManager({
         }
         setStatusMessage({
           type: "error",
-          text: payload.error ?? "Unable to save project.",
+          text: buildApiErrorMessage(
+            response.status,
+            payload.error,
+            "Unable to save project.",
+          ),
         });
         return;
       }
@@ -385,7 +452,11 @@ export function ProjectManager({
       if (!response.ok || !payload.project) {
         setStatusMessage({
           type: "error",
-          text: payload.error ?? "Failed to update publish status.",
+          text: buildApiErrorMessage(
+            response.status,
+            payload.error,
+            "Failed to update publish status.",
+          ),
         });
         return;
       }
@@ -429,7 +500,11 @@ export function ProjectManager({
       if (!response.ok || !payload.deleted) {
         setStatusMessage({
           type: "error",
-          text: payload.error ?? "Failed to delete project.",
+          text: buildApiErrorMessage(
+            response.status,
+            payload.error,
+            "Failed to delete project.",
+          ),
         });
         return;
       }
@@ -522,7 +597,9 @@ export function ProjectManager({
           )}
         >
           <div className="flex items-center gap-2">
-            {statusMessage.type === "success" && (
+            {statusMessage.type === "error" ? (
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             )}
             <span>{statusMessage.text}</span>
@@ -531,7 +608,7 @@ export function ProjectManager({
             type="button"
             aria-label="Dismiss message"
             onClick={() => setStatusMessage(null)}
-            className="rounded p-1 text-muted-foreground hover:text-foreground"
+            className="rounded p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -560,6 +637,7 @@ export function ProjectManager({
                     id="project-title"
                     type="text"
                     disabled={isSubmitting}
+                    aria-invalid={errors.title ? "true" : undefined}
                     placeholder="Distributed Task Queue"
                     className={INPUT_CLASS}
                     {...register("title", { onChange: handleTitleChange })}
@@ -578,7 +656,7 @@ export function ProjectManager({
                       type="button"
                       onClick={regenerateSlugFromTitle}
                       disabled={isSubmitting}
-                      className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                     >
                       <RefreshCw className="h-3 w-3" aria-hidden="true" />
                       <span>From title</span>
@@ -588,6 +666,7 @@ export function ProjectManager({
                     id="project-slug"
                     type="text"
                     disabled={isSubmitting}
+                    aria-invalid={errors.slug ? "true" : undefined}
                     placeholder="distributed-task-queue"
                     className={cn(INPUT_CLASS, "font-mono text-xs sm:text-sm")}
                     {...register("slug", { onChange: handleSlugChange })}
@@ -606,6 +685,7 @@ export function ProjectManager({
                   id="project-summary"
                   rows={3}
                   disabled={isSubmitting}
+                  aria-invalid={errors.summary ? "true" : undefined}
                   placeholder="Concise overview displayed on project archive cards and page headers."
                   className={TEXTAREA_CLASS}
                   {...register("summary")}
@@ -663,7 +743,7 @@ export function ProjectManager({
                             aria-label={`Remove ${tech}`}
                             disabled={isSubmitting}
                             onClick={() => removeTechnology(tech)}
-                            className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                            className="rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <X className="h-3 w-3" aria-hidden="true" />
                           </button>
@@ -685,7 +765,7 @@ export function ProjectManager({
                           type="button"
                           disabled={isSubmitting}
                           onClick={() => addTechnology(tag.name)}
-                          className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                         >
                           <Plus className="h-3 w-3" aria-hidden="true" />
                           <span>{tag.name}</span>
@@ -718,7 +798,7 @@ export function ProjectManager({
                       aria-selected={contentTab === "write"}
                       onClick={() => setContentTab("write")}
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors",
+                        "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         contentTab === "write"
                           ? "bg-background text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground",
@@ -733,7 +813,7 @@ export function ProjectManager({
                       aria-selected={contentTab === "preview"}
                       onClick={() => setContentTab("preview")}
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors",
+                        "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         contentTab === "preview"
                           ? "bg-background text-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground",
@@ -750,6 +830,7 @@ export function ProjectManager({
                     id="project-content"
                     rows={10}
                     disabled={isSubmitting}
+                    aria-invalid={errors.content ? "true" : undefined}
                     placeholder="## Architecture&#10;&#10;Describe technical decisions, tradeoffs, and implementation details in Markdown..."
                     className={cn(TEXTAREA_CLASS, "font-mono text-xs sm:text-sm")}
                     {...register("content")}
@@ -780,6 +861,7 @@ export function ProjectManager({
                     id="project-repo-url"
                     type="url"
                     disabled={isSubmitting}
+                    aria-invalid={errors.repositoryUrl ? "true" : undefined}
                     placeholder="https://github.com/username/project"
                     className={INPUT_CLASS}
                     {...register("repositoryUrl")}
@@ -799,6 +881,7 @@ export function ProjectManager({
                     id="project-demo-url"
                     type="url"
                     disabled={isSubmitting}
+                    aria-invalid={errors.demoUrl ? "true" : undefined}
                     placeholder="https://demo.example.com"
                     className={INPUT_CLASS}
                     {...register("demoUrl")}
@@ -820,16 +903,19 @@ export function ProjectManager({
                     id="project-image-url"
                     type="text"
                     disabled={isSubmitting || isUploadingImage}
+                    aria-invalid={errors.imageUrl ? "true" : undefined}
                     placeholder="https://res.cloudinary.com/... or /images/preview.png"
                     className={INPUT_CLASS}
-                    {...register("imageUrl")}
+                    {...register("imageUrl", {
+                      onChange: () => setFailedPreviewUrl(null),
+                    })}
                   />
                   <label
                     className={buttonVariants({
                       variant: "outline",
                       size: "md",
                       className: cn(
-                        "shrink-0 cursor-pointer",
+                        "shrink-0 cursor-pointer focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background",
                         (isSubmitting || isUploadingImage) &&
                           "pointer-events-none opacity-50",
                       ),
@@ -869,18 +955,28 @@ export function ProjectManager({
                         onClick={() =>
                           setValue("imageUrl", "", { shouldValidate: true })
                         }
-                        className="text-xs text-muted-foreground hover:text-foreground"
+                        className="rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         Remove image
                       </button>
                     </div>
                     <div className="overflow-hidden rounded-md border bg-muted/30">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- Allows arbitrary preview URLs and uploaded Cloudinary URLs */}
-                      <img
-                        src={watchedImageUrl.trim()}
-                        alt="Project preview"
-                        className="max-h-56 w-full object-cover"
-                      />
+                      {failedPreviewUrl === watchedImageUrl.trim() ? (
+                        <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+                          Unable to load image preview from this URL. Verify that
+                          the URL points to an accessible image.
+                        </p>
+                      ) : (
+                        /* eslint-disable-next-line @next/next/no-img-element -- Allows arbitrary preview URLs and uploaded Cloudinary URLs */
+                        <img
+                          src={watchedImageUrl.trim()}
+                          alt="Project preview"
+                          onError={() =>
+                            setFailedPreviewUrl(watchedImageUrl.trim())
+                          }
+                          className="max-h-56 w-full object-cover"
+                        />
+                      )}
                     </div>
                   </div>
                 )}

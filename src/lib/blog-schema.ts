@@ -3,6 +3,15 @@ import { z } from "zod";
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const OBJECT_ID_PATTERN = /^[a-f0-9]{24}$/i;
 
+export function isValidBlogSlug(slug: string): boolean {
+  const normalized = slug.trim();
+  return (
+    normalized.length >= 2 &&
+    normalized.length <= 120 &&
+    SLUG_PATTERN.test(normalized)
+  );
+}
+
 export function slugifyBlogTitle(value: string): string {
   return value
     .trim()

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Lock } from "lucide-react";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -17,20 +18,40 @@ interface LoginFormProps {
   callbackUrl: string;
 }
 
+const LoginSchema = z.object({
+  email: z.string().trim().email("Please enter a valid email address."),
+  password: z.string().min(1, "Password is required."),
+});
+
 export function LoginForm({ callbackUrl }: LoginFormProps) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{
+    email?: string;
+    password?: string;
+  }>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setErrorMessage(null);
+    setFieldErrors({});
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
-      setErrorMessage("Please enter both your email and password.");
+    const parsed = LoginSchema.safeParse({ email, password });
+    if (!parsed.success) {
+      const nextFieldErrors: { email?: string; password?: string } = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0];
+        if (key === "email" && !nextFieldErrors.email) {
+          nextFieldErrors.email = issue.message;
+        } else if (key === "password" && !nextFieldErrors.password) {
+          nextFieldErrors.password = issue.message;
+        }
+      }
+      setFieldErrors(nextFieldErrors);
+      setErrorMessage("Please enter a valid email and password.");
       return;
     }
 
@@ -38,14 +59,18 @@ export function LoginForm({ callbackUrl }: LoginFormProps) {
 
     try {
       const result = await signIn("credentials", {
-        email: trimmedEmail,
-        password,
+        email: parsed.data.email,
+        password: parsed.data.password,
         redirect: false,
         callbackUrl,
       });
 
       if (!result || result.error || !result.ok) {
-        setErrorMessage("Invalid email or password.");
+        const message =
+          result?.error && result.error !== "CredentialsSignin"
+            ? result.error
+            : "Invalid email or password.";
+        setErrorMessage(message);
         setIsSubmitting(false);
         return;
       }
@@ -93,11 +118,23 @@ export function LoginForm({ callbackUrl }: LoginFormProps) {
               autoComplete="email"
               required
               disabled={isSubmitting}
+              aria-invalid={fieldErrors.email ? "true" : undefined}
+              aria-describedby={fieldErrors.email ? "admin-email-error" : undefined}
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                if (fieldErrors.email) {
+                  setFieldErrors((current) => ({ ...current, email: undefined }));
+                }
+              }}
               placeholder="admin@example.com"
               className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
             />
+            {fieldErrors.email && (
+              <p id="admin-email-error" className="text-xs text-destructive">
+                {fieldErrors.email}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -111,10 +148,27 @@ export function LoginForm({ callbackUrl }: LoginFormProps) {
               autoComplete="current-password"
               required
               disabled={isSubmitting}
+              aria-invalid={fieldErrors.password ? "true" : undefined}
+              aria-describedby={
+                fieldErrors.password ? "admin-password-error" : undefined
+              }
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                if (fieldErrors.password) {
+                  setFieldErrors((current) => ({
+                    ...current,
+                    password: undefined,
+                  }));
+                }
+              }}
               className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
             />
+            {fieldErrors.password && (
+              <p id="admin-password-error" className="text-xs text-destructive">
+                {fieldErrors.password}
+              </p>
+            )}
           </div>
 
           <Button

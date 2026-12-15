@@ -33,6 +33,7 @@ export interface Blog {
   content: string;
   tags: string[];
   projectIds: ObjectId[];
+  readingTimeMinutes?: number;
   published: boolean;
   publishedAt?: Date;
   createdAt: Date;

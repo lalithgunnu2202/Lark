@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, BookOpen, GitBranch, Globe } from "lucide-react";
@@ -14,9 +15,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { MarkdownContent } from "@/components/ui/markdown-content";
+import { RetryButton } from "@/components/ui/retry-button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getPublishedBlogsByProjectId } from "@/lib/blogs";
-import { getPublishedProjectBySlug } from "@/lib/projects";
+import { BlogStorageError, getPublishedBlogsByProjectId } from "@/lib/blogs";
+import { getPublishedProjectBySlug, ProjectStorageError } from "@/lib/projects";
 
 interface ProjectRouteProps {
   params: Promise<{ slug: string }>;
@@ -37,24 +39,44 @@ function formatIsoDate(isoString: string): string | null {
   return DATE_FORMATTER.format(new Date(timestamp));
 }
 
+function isOptimizableImageSrc(src: string): boolean {
+  if (src.startsWith("/") && !src.startsWith("//")) {
+    return true;
+  }
+  try {
+    const parsed = new URL(src);
+    return parsed.protocol === "https:" && parsed.hostname === "res.cloudinary.com";
+  } catch {
+    return false;
+  }
+}
+
 export async function generateMetadata({
   params,
 }: ProjectRouteProps): Promise<Metadata> {
   const { slug } = await params;
-  const project = await getPublishedProjectBySlug(slug);
 
-  if (!project) {
+  try {
+    const project = await getPublishedProjectBySlug(slug);
+
+    if (!project) {
+      return {
+        title: "Project Not Found — Lark Builds",
+        description: "The requested project could not be found.",
+      };
+    }
+
     return {
-      title: "Project Not Found — Lark Builds",
-      description: "The requested project could not be found.",
+      title: `${project.title} — Lark Builds`,
+      description:
+        project.summary || "Technical overview and implementation details.",
+    };
+  } catch {
+    return {
+      title: "Project Unavailable — Lark Builds",
+      description: "Unable to load project details right now.",
     };
   }
-
-  return {
-    title: `${project.title} — Lark Builds`,
-    description:
-      project.summary || "Technical overview and implementation details.",
-  };
 }
 
 function ProjectDetailSkeleton() {
@@ -85,13 +107,54 @@ function ProjectDetailSkeleton() {
 }
 
 async function ProjectDetailContent({ slug }: { slug: string }) {
-  const project = await getPublishedProjectBySlug(slug);
+  let project = null;
+  let loadError: string | null = null;
+
+  try {
+    project = await getPublishedProjectBySlug(slug);
+  } catch (error: unknown) {
+    loadError =
+      error instanceof ProjectStorageError
+        ? error.message
+        : "Unable to load this project right now.";
+  }
+
+  if (loadError) {
+    return (
+      <Card className="max-w-xl">
+        <CardHeader>
+          <CardTitle>Unable to load project</CardTitle>
+          <CardDescription>{loadError}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-2">
+          <RetryButton />
+          <Link
+            href="/projects"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Browse projects
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
 
   if (!project) {
     notFound();
   }
 
-  const relatedArticles = await getPublishedBlogsByProjectId(project.id);
+  let relatedArticles = [] as Awaited<ReturnType<typeof getPublishedBlogsByProjectId>>;
+  let relatedError: string | null = null;
+
+  try {
+    relatedArticles = await getPublishedBlogsByProjectId(project.id);
+  } catch (error: unknown) {
+    relatedError =
+      error instanceof BlogStorageError
+        ? error.message
+        : "Related articles are temporarily unavailable.";
+  }
+
   const createdLabel = formatIsoDate(project.createdAt);
   const updatedLabel = formatIsoDate(project.updatedAt);
   const showUpdated =
@@ -173,10 +236,14 @@ async function ProjectDetailContent({ slug }: { slug: string }) {
             Preview
           </h2>
           <figure className="overflow-hidden rounded-lg border bg-muted/40">
-            {/* eslint-disable-next-line @next/next/no-img-element -- Allows arbitrary project media URLs before Cloudinary domain setup */}
-            <img
+            <Image
               src={project.imageUrl}
               alt={`${project.title} preview`}
+              width={1200}
+              height={675}
+              sizes="(max-width: 1024px) 100vw, 960px"
+              loading="eager"
+              unoptimized={!isOptimizableImageSrc(project.imageUrl)}
               className="max-h-[320px] w-full object-cover sm:max-h-[480px]"
             />
           </figure>
@@ -218,7 +285,14 @@ async function ProjectDetailContent({ slug }: { slug: string }) {
           </h2>
         </div>
 
-        {relatedArticles.length > 0 ? (
+        {relatedError ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Related articles unavailable</CardTitle>
+              <CardDescription>{relatedError}</CardDescription>
+            </CardHeader>
+          </Card>
+        ) : relatedArticles.length > 0 ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {relatedArticles.map((article) => (
               <BlogCard key={article.id} blog={article} />

@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { RetryButton } from "@/components/ui/retry-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdminPageSession } from "@/lib/auth";
 import { getAdminPortfolio, PortfolioStorageError } from "@/lib/portfolio";
@@ -64,7 +65,8 @@ async function AdminPortfolioContent() {
             {errorMessage ?? "Unable to load portfolio content right now."}
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-wrap items-center gap-2">
+          <RetryButton />
           <Link
             href="/admin"
             className={buttonVariants({ variant: "outline", size: "sm" })}
