@@ -1,6 +1,10 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { MongoError } from "mongodb";
 import { Collections, getCollection } from "@/lib/db";
+import {
+  stripMailtoPrefix,
+  type PortfolioInput,
+} from "@/lib/portfolio-schema";
 import type { Portfolio } from "@/types/models";
 
 export interface PortfolioLinks {
@@ -18,6 +22,19 @@ export interface PortfolioData {
   skills: string[];
   journey: string[];
   links: PortfolioLinks;
+}
+
+export interface AdminPortfolioRecord {
+  portfolio: PortfolioData;
+  updatedAt: string | null;
+  hasStoredRecord: boolean;
+}
+
+export class PortfolioStorageError extends Error {
+  constructor(message = "Database storage is currently unavailable.") {
+    super(message);
+    this.name = "PortfolioStorageError";
+  }
 }
 
 export interface ProfessionalLinkItem {
@@ -104,7 +121,21 @@ function cleanEmailLink(value: unknown): string | undefined {
   return undefined;
 }
 
-function normalizePortfolio(doc: Portfolio | null): PortfolioData {
+function cleanAdminEmail(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const cleaned = stripMailtoPrefix(value);
+  if (!cleaned || !cleaned.includes("@")) {
+    return undefined;
+  }
+  return cleaned;
+}
+
+function buildPortfolioData(
+  doc: Portfolio | null,
+  formatEmail: (value: unknown) => string | undefined,
+): PortfolioData {
   if (!doc) {
     return DEFAULT_PORTFOLIO;
   }
@@ -120,9 +151,16 @@ function normalizePortfolio(doc: Portfolio | null): PortfolioData {
       github: cleanOptionalUrl(doc.links?.github),
       linkedin: cleanOptionalUrl(doc.links?.linkedin),
       twitter: cleanOptionalUrl(doc.links?.twitter),
-      email: cleanEmailLink(doc.links?.email),
+      email: formatEmail(doc.links?.email),
     },
   };
+}
+
+function toIsoTimestampOrNull(value: unknown): string | null {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString();
+  }
+  return null;
 }
 
 export function getProfessionalLinks(links: PortfolioLinks): ProfessionalLinkItem[] {
@@ -152,12 +190,94 @@ export async function getPortfolio(): Promise<PortfolioData> {
 
   try {
     const collection = await getCollection<Portfolio>(Collections.PORTFOLIO);
-    const doc = await collection.findOne({});
-    return normalizePortfolio(doc);
+    const doc = await collection.findOne({}, { sort: { updatedAt: -1 } });
+    return buildPortfolioData(doc, cleanEmailLink);
   } catch (error: unknown) {
     if (error instanceof MongoError) {
       console.error("Failed to fetch portfolio from MongoDB:", error.message);
       return DEFAULT_PORTFOLIO;
+    }
+    throw error;
+  }
+}
+
+export async function getAdminPortfolio(): Promise<AdminPortfolioRecord> {
+  if (!process.env.MONGODB_URI) {
+    throw new PortfolioStorageError("MONGODB_URI is not configured.");
+  }
+
+  try {
+    const collection = await getCollection<Portfolio>(Collections.PORTFOLIO);
+    const doc = await collection.findOne({}, { sort: { updatedAt: -1 } });
+    return {
+      portfolio: buildPortfolioData(doc, cleanAdminEmail),
+      updatedAt: toIsoTimestampOrNull(doc?.updatedAt),
+      hasStoredRecord: Boolean(doc),
+    };
+  } catch (error: unknown) {
+    if (error instanceof MongoError) {
+      console.error("Failed to fetch admin portfolio from MongoDB:", error.message);
+      throw new PortfolioStorageError();
+    }
+    throw error;
+  }
+}
+
+export async function updatePortfolio(
+  input: PortfolioInput,
+): Promise<AdminPortfolioRecord> {
+  if (!process.env.MONGODB_URI) {
+    throw new PortfolioStorageError("MONGODB_URI is not configured.");
+  }
+
+  const now = new Date();
+  const links: Portfolio["links"] = {};
+  if (input.links.github) {
+    links.github = input.links.github;
+  }
+  if (input.links.linkedin) {
+    links.linkedin = input.links.linkedin;
+  }
+  if (input.links.twitter) {
+    links.twitter = input.links.twitter;
+  }
+  if (input.links.email) {
+    links.email = input.links.email;
+  }
+
+  const document: Portfolio = {
+    name: input.name,
+    headline: input.headline,
+    bio: input.bio,
+    interests: input.interests,
+    skills: input.skills,
+    journey: input.journey,
+    links,
+    updatedAt: now,
+  };
+
+  try {
+    const collection = await getCollection<Portfolio>(Collections.PORTFOLIO);
+    const existing = await collection.findOne(
+      {},
+      { sort: { updatedAt: -1 }, projection: { _id: 1 } },
+    );
+
+    if (existing?._id) {
+      await collection.replaceOne({ _id: existing._id }, document);
+    } else {
+      await collection.insertOne(document);
+    }
+
+    return {
+      portfolio: buildPortfolioData(document, cleanAdminEmail),
+      updatedAt: now.toISOString(),
+      hasStoredRecord: true,
+    };
+  } catch (error: unknown) {
+    if (error instanceof MongoError) {
+      console.error("Failed to update portfolio in MongoDB:", error.message);
+      throw new PortfolioStorageError();
     }
     throw error;
   }
