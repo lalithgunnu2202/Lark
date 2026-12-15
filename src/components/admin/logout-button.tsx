@@ -3,9 +3,13 @@
 import { useState } from "react";
 import { signOut } from "next-auth/react";
 import { LogOut } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonSize } from "@/components/ui/button";
 
-export function LogoutButton() {
+interface LogoutButtonProps {
+  size?: ButtonSize;
+}
+
+export function LogoutButton({ size = "md" }: LogoutButtonProps) {
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   async function handleLogout(): Promise<void> {
@@ -21,7 +25,7 @@ export function LogoutButton() {
     <Button
       type="button"
       variant="outline"
-      size="md"
+      size={size}
       disabled={isSigningOut}
       onClick={handleLogout}
     >
