@@ -1,6 +1,7 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BlogCard } from "@/components/blog/blog-card";
+import { DiscoveryArchive } from "@/components/discovery/content-filter-bar";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -9,7 +10,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getPublishedBlogs } from "@/lib/blogs";
+import {
+  buildTagCategoryMap,
+  getTags,
+  groupAvailableTags,
+} from "@/lib/tags";
 
 export const metadata: Metadata = {
   title: "Blog — Lark Builds",
@@ -17,8 +24,39 @@ export const metadata: Metadata = {
     "Technical articles on software engineering, design decisions, and problem-solving.",
 };
 
+function BlogFilterSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading blog archive"
+      className="space-y-8"
+    >
+      <div className="space-y-4 rounded-lg border p-4 sm:p-5">
+        <Skeleton className="h-10 w-full" />
+        <div className="flex flex-wrap gap-2">
+          <Skeleton className="h-6 w-20" />
+          <Skeleton className="h-6 w-24" />
+          <Skeleton className="h-6 w-16" />
+        </div>
+      </div>
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <Skeleton className="h-44 w-full rounded-lg" />
+        <Skeleton className="h-44 w-full rounded-lg" />
+        <Skeleton className="h-44 w-full rounded-lg" />
+      </div>
+    </div>
+  );
+}
+
 export default async function BlogPage() {
-  const blogs = await getPublishedBlogs();
+  const [blogs, tags] = await Promise.all([
+    getPublishedBlogs(),
+    getTags(),
+  ]);
+
+  const categoryMap = buildTagCategoryMap(tags);
+  const blogTags = blogs.flatMap((blog) => blog.tags);
+  const groupedTags = groupAvailableTags(blogTags, categoryMap, "topic");
 
   return (
     <section
@@ -58,11 +96,13 @@ export default async function BlogPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {blogs.map((blog) => (
-            <BlogCard key={blog.id} blog={blog} />
-          ))}
-        </div>
+        <Suspense fallback={<BlogFilterSkeleton />}>
+          <DiscoveryArchive
+            mode="blog"
+            blogs={blogs}
+            groupedTags={groupedTags}
+          />
+        </Suspense>
       )}
     </section>
   );

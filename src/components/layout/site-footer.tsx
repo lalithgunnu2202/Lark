@@ -16,6 +16,9 @@ export async function SiteFooter() {
           <Link href="/blog" className="transition-colors hover:text-foreground">
             Blog
           </Link>
+          <Link href="/search" className="transition-colors hover:text-foreground">
+            Search
+          </Link>
           {professionalLinks.map((item) => (
             <a
               key={item.key}

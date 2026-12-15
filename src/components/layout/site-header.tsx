@@ -6,6 +6,7 @@ const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
   { href: "/", label: "Home" },
   { href: "/projects", label: "Projects" },
   { href: "/blog", label: "Blog" },
+  { href: "/search", label: "Search" },
 ];
 
 function NavFallback() {

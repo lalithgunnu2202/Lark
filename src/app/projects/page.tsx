@@ -1,6 +1,7 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ProjectCard } from "@/components/projects/project-card";
+import { DiscoveryArchive } from "@/components/discovery/content-filter-bar";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -9,15 +10,52 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getPublishedProjects } from "@/lib/projects";
+import {
+  buildTagCategoryMap,
+  getTags,
+  groupAvailableTags,
+} from "@/lib/tags";
 
 export const metadata: Metadata = {
   title: "Projects — Lark Builds",
   description: "Engineering projects, experiments, and implementation notes.",
 };
 
+function ProjectsFilterSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading projects archive"
+      className="space-y-8"
+    >
+      <div className="space-y-4 rounded-lg border p-4 sm:p-5">
+        <Skeleton className="h-10 w-full" />
+        <div className="flex flex-wrap gap-2">
+          <Skeleton className="h-6 w-20" />
+          <Skeleton className="h-6 w-24" />
+          <Skeleton className="h-6 w-16" />
+        </div>
+      </div>
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <Skeleton className="h-44 w-full rounded-lg" />
+        <Skeleton className="h-44 w-full rounded-lg" />
+        <Skeleton className="h-44 w-full rounded-lg" />
+      </div>
+    </div>
+  );
+}
+
 export default async function ProjectsPage() {
-  const projects = await getPublishedProjects();
+  const [projects, tags] = await Promise.all([
+    getPublishedProjects(),
+    getTags(),
+  ]);
+
+  const categoryMap = buildTagCategoryMap(tags);
+  const projectTags = projects.flatMap((project) => project.technologies);
+  const groupedTags = groupAvailableTags(projectTags, categoryMap, "technology");
 
   return (
     <section
@@ -54,11 +92,13 @@ export default async function ProjectsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.map((project) => (
-            <ProjectCard key={project.id} project={project} />
-          ))}
-        </div>
+        <Suspense fallback={<ProjectsFilterSkeleton />}>
+          <DiscoveryArchive
+            mode="projects"
+            projects={projects}
+            groupedTags={groupedTags}
+          />
+        </Suspense>
       )}
     </section>
   );

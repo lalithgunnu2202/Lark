@@ -9,7 +9,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { formatBlogDate, type BlogSummary } from "@/lib/blogs";
+import type { BlogSummary } from "@/lib/blogs";
+import { formatBlogDate } from "@/lib/discovery";
 
 interface BlogCardProps {
   blog: BlogSummary;

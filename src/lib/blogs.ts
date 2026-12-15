@@ -1,7 +1,10 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { MongoError } from "mongodb";
 import { Collections, getCollection } from "@/lib/db";
+import { formatBlogDate } from "@/lib/discovery";
 import type { Blog } from "@/types/models";
+
+export { formatBlogDate };
 
 export interface BlogSummary {
   id: string;
@@ -17,13 +20,6 @@ export interface BlogDetail extends BlogSummary {
   content: string;
   updatedAt: string;
 }
-
-const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
 
 function cleanText(value: unknown): string {
   if (typeof value !== "string") {
@@ -113,14 +109,6 @@ function normalizeBlogDetail(doc: Blog): BlogDetail | null {
     content: cleanText(doc.content),
     updatedAt: toIsoTimestamp(doc.updatedAt),
   };
-}
-
-export function formatBlogDate(isoString: string): string | null {
-  const timestamp = Date.parse(isoString);
-  if (Number.isNaN(timestamp) || timestamp <= 0) {
-    return null;
-  }
-  return DATE_FORMATTER.format(new Date(timestamp));
 }
 
 export async function getPublishedBlogs(): Promise<BlogSummary[]> {
