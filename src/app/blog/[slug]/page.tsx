@@ -1,0 +1,154 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { MarkdownContent } from "@/components/ui/markdown-content";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatBlogDate, getPublishedBlogBySlug } from "@/lib/blogs";
+
+interface BlogRouteProps {
+  params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({
+  params,
+}: BlogRouteProps): Promise<Metadata> {
+  const { slug } = await params;
+  const article = await getPublishedBlogBySlug(slug);
+
+  if (!article) {
+    return {
+      title: "Article Not Found — Lark Builds",
+      description: "The requested article could not be found.",
+    };
+  }
+
+  return {
+    title: `${article.title} — Lark Builds`,
+    description:
+      article.summary || "Technical article and implementation notes.",
+  };
+}
+
+function BlogDetailSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading article"
+      className="space-y-8"
+    >
+      <div className="space-y-4 border-b pb-8">
+        <Skeleton className="h-4 w-36" />
+        <Skeleton className="h-10 w-3/4 max-w-lg" />
+        <Skeleton className="h-5 w-full max-w-2xl" />
+        <div className="flex gap-2 pt-2">
+          <Skeleton className="h-6 w-20" />
+          <Skeleton className="h-6 w-20" />
+          <Skeleton className="h-6 w-20" />
+        </div>
+      </div>
+      <div className="max-w-3xl space-y-3">
+        <Skeleton className="h-6 w-52" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-5/6" />
+        <Skeleton className="h-4 w-2/3" />
+      </div>
+    </div>
+  );
+}
+
+async function BlogDetailContent({ slug }: { slug: string }) {
+  const article = await getPublishedBlogBySlug(slug);
+
+  if (!article) {
+    notFound();
+  }
+
+  const publishedLabel = formatBlogDate(article.publishedAt);
+  const updatedLabel = formatBlogDate(article.updatedAt);
+  const showUpdated =
+    updatedLabel && publishedLabel && updatedLabel !== publishedLabel;
+
+  return (
+    <article className="space-y-10">
+      <header className="space-y-6 border-b pb-8">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs uppercase tracking-wider text-muted-foreground">
+          <span>Article</span>
+          {publishedLabel && (
+            <time dateTime={article.publishedAt}>Published {publishedLabel}</time>
+          )}
+          {showUpdated && (
+            <time dateTime={article.updatedAt}>Updated {updatedLabel}</time>
+          )}
+          <span>{article.readingTimeMinutes} min read</span>
+        </div>
+
+        <div className="max-w-3xl space-y-3">
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            {article.title}
+          </h1>
+          {article.summary && (
+            <p className="text-base leading-relaxed text-muted-foreground sm:text-lg">
+              {article.summary}
+            </p>
+          )}
+        </div>
+
+        {article.tags.length > 0 && (
+          <ul
+            aria-label={`Tags for ${article.title}`}
+            className="flex flex-wrap gap-2"
+          >
+            {article.tags.map((tag) => (
+              <li key={tag}>
+                <Badge variant="secondary">{tag}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </header>
+
+      <section
+        aria-label="Article content"
+        className="max-w-3xl"
+      >
+        {article.content ? (
+          <MarkdownContent content={article.content} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Article content has not been added yet.
+          </p>
+        )}
+      </section>
+    </article>
+  );
+}
+
+export default function BlogDetailPage({ params }: BlogRouteProps) {
+  return (
+    <section className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
+      <div className="mb-8">
+        <Link
+          href="/blog"
+          className={buttonVariants({
+            variant: "ghost",
+            size: "sm",
+            className: "-ml-3",
+          })}
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Back to blog</span>
+        </Link>
+      </div>
+
+      <Suspense fallback={<BlogDetailSkeleton />}>
+        {params.then(({ slug }) => (
+          <BlogDetailContent slug={slug} />
+        ))}
+      </Suspense>
+    </section>
+  );
+}
