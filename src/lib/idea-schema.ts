@@ -49,7 +49,25 @@ export const IdeaStatusUpdateSchema = z.object({
   status: z.enum(["not-started", "not-considering", "started", "done"]),
 });
 
+export const IdeaActionUpdateSchema = z.object({
+  action: z.enum(["delete", "restore"]),
+});
+
+export const IdeaPatchSchema = z.union([
+  IdeaStatusUpdateSchema,
+  IdeaActionUpdateSchema,
+]);
+
+export const IdeaReorderSchema = z.object({
+  orderedIds: z
+    .array(z.string().trim().min(1, "Invalid idea identifier."))
+    .min(1, "Provide at least one idea to reorder.")
+    .max(500, "Too many ideas to reorder at once."),
+});
+
 export type IdeaStatusUpdateInput = z.output<typeof IdeaStatusUpdateSchema>;
+export type IdeaPatchInput = z.output<typeof IdeaPatchSchema>;
+export type IdeaReorderInput = z.output<typeof IdeaReorderSchema>;
 
 export function extractIdeaFieldErrors(
   issues: readonly { path: PropertyKey[]; message: string }[],

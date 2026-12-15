@@ -52,6 +52,8 @@ export interface Idea {
   description?: string;
   tags: string[];
   status: 'not-started' | 'not-considering' | 'started' | 'done';
+  priorityOrder?: number;
+  deletedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }

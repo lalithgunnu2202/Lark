@@ -8,6 +8,7 @@ import {
   FileText,
   FolderKanban,
   LayoutDashboard,
+  Lightbulb,
   Menu,
   UserRound,
   X,
@@ -30,6 +31,7 @@ const SECTION_ICONS: Record<AdminSectionKey, typeof LayoutDashboard> = {
   projects: FolderKanban,
   blog: FileText,
   portfolio: UserRound,
+  ideas: Lightbulb,
 };
 
 function isAdminRouteActive(pathname: string, href: string): boolean {

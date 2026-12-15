@@ -1,4 +1,9 @@
-export type AdminSectionKey = "dashboard" | "projects" | "blog" | "portfolio";
+export type AdminSectionKey =
+  | "dashboard"
+  | "projects"
+  | "blog"
+  | "portfolio"
+  | "ideas";
 
 export interface AdminNavItem {
   key: AdminSectionKey;
@@ -7,7 +12,7 @@ export interface AdminNavItem {
 }
 
 export interface AdminManagementSection {
-  key: Exclude<AdminSectionKey, "dashboard">;
+  key: Exclude<AdminSectionKey, "dashboard" | "ideas">;
   href: string;
   title: string;
   description: string;
@@ -20,6 +25,7 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   { key: "projects", href: "/admin/projects", label: "Projects" },
   { key: "blog", href: "/admin/blog", label: "Blog" },
   { key: "portfolio", href: "/admin/portfolio", label: "Portfolio" },
+  { key: "ideas", href: "/ideas", label: "Ideas" },
 ];
 
 export const ADMIN_MANAGEMENT_SECTIONS: readonly AdminManagementSection[] = [

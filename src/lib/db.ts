@@ -73,4 +73,6 @@ export async function initializeDatabase(): Promise<void> {
   const ideas = db.collection(Collections.IDEAS);
   await ideas.createIndex({ status: 1 });
   await ideas.createIndex({ createdAt: -1 });
+  await ideas.createIndex({ priorityOrder: -1 });
+  await ideas.createIndex({ deletedAt: 1 });
 }

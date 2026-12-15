@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, type KeyboardEvent } from "react";
+import Link from "next/link";
 import { useForm, useWatch } from "react-hook-form";
 import {
   AlertCircle,
+  ArrowUpRight,
   CheckCircle2,
   Lightbulb,
   Loader2,
@@ -193,9 +195,18 @@ export function IdeaCaptureForm({ availableTags }: IdeaCaptureFormProps) {
   return (
     <Card className="mx-auto w-full max-w-xl">
       <CardHeader>
-        <div className="mb-1 flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted-foreground">
-          <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Quick Capture</span>
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-muted-foreground">
+            <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Quick Capture</span>
+          </div>
+          <Link
+            href="/ideas"
+            className="inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            <span>Idea dashboard</span>
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
         </div>
         <CardTitle className="text-2xl">Capture an Idea</CardTitle>
         <CardDescription>
